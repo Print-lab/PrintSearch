@@ -239,6 +239,10 @@ fn browser() -> Result<Arc<Browser>> {
     result
 }
 
+fn chromium_no_sandbox_enabled(value: &str) -> bool {
+    matches!(value.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes")
+}
+
 fn launch() -> Result<Arc<Browser>> {
     let choice = CHOICE.lock().unwrap_or_else(|e| e.into_inner()).clone();
     let found = resolve(choice.as_deref())?;
@@ -254,7 +258,7 @@ fn launch() -> Result<Arc<Browser>> {
     ];
     // Containers commonly disable the Linux namespace sandbox. This opt-in is intended only for
     // isolated containers; keep Chromium's sandbox enabled for normal desktop installations.
-    if std::env::var_os("PRINTSEARCH_CHROMIUM_NO_SANDBOX").is_some() {
+    if chromium_no_sandbox_enabled(&std::env::var("PRINTSEARCH_CHROMIUM_NO_SANDBOX").unwrap_or_default()) {
         args.push(OsStr::new("--no-sandbox"));
     }
     let opts = LaunchOptions::default_builder()
@@ -281,6 +285,21 @@ fn launch() -> Result<Arc<Browser>> {
             "The browser did not start within {} s. Is it really a Chromium-based browser? Pick another one in Settings",
             LAUNCH_TIMEOUT.as_secs()
         ),
+    }
+}
+
+#[cfg(test)]
+mod sandbox_tests {
+    use super::chromium_no_sandbox_enabled;
+
+    #[test]
+    fn no_sandbox_requires_explicit_truthy_value() {
+        for value in ["1", " true ", "YES"] {
+            assert!(chromium_no_sandbox_enabled(value), "{value:?}");
+        }
+        for value in ["", "0", "false", "no", "enabled"] {
+            assert!(!chromium_no_sandbox_enabled(value), "{value:?}");
+        }
     }
 }
 

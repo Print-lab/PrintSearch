@@ -3,6 +3,7 @@
 //! By default the server listens on 127.0.0.1 only. `PRINTSEARCH_BIND=<ip>` (for example `0.0.0.0`) makes it reachable from
 //! other computers; `PRINTSEARCH_ALLOWED_HOSTS=name1,name2` adds the host names or addresses clients use to reach it.
 //! `PRINTSEARCH_LOCAL_PEERS=ip1,ip2` trusts exact peer IPs as local (for example, a Docker bridge gateway).
+//! `@lan` in `PRINTSEARCH_ALLOWED_HOSTS` accepts private/link-local IP literals, not DNS names.
 //! The port is fixed (the Thingiverse OAuth redirect depends on it).
 //!
 //! There is no authentication, so when the server listens beyond this computer, requests that come from *other* computers
@@ -101,7 +102,23 @@ pub fn allowed_hosts() -> Vec<String> {
 /// Is this `Host` header value one of ours? (the port, when present, must be ours too)
 pub fn host_ok(value: &str, hosts: &[String], port: u16) -> bool {
     let (host, p) = split_host_port(value);
-    hosts.iter().any(|h| *h == host) && p.map_or(true, |p| p == port)
+    let explicitly_allowed = hosts.iter().any(|h| *h == host);
+    let private_lan_ip = hosts.iter().any(|h| h == "@lan") && is_private_lan_ip(&host);
+    (explicitly_allowed || private_lan_ip) && p.map_or(true, |p| p == port)
+}
+
+/// `@lan` permits private/link-local IP literals only, never arbitrary hostnames (DNS rebinding defense).
+fn is_private_lan_ip(host: &str) -> bool {
+    let unwrapped = host.strip_prefix('[').and_then(|h| h.strip_suffix(']')).unwrap_or(host);
+    match unwrapped.parse::<IpAddr>() {
+        Ok(IpAddr::V4(ip)) => ip.is_private() || ip.is_link_local(),
+        Ok(IpAddr::V6(ip)) => {
+            let octets = ip.octets();
+            (octets[0] & 0xfe) == 0xfc // unique-local fc00::/7
+                || (octets[0] == 0xfe && (octets[1] & 0xc0) == 0x80) // link-local fe80::/10
+        }
+        Err(_) => false,
+    }
 }
 
 /// Is this `Origin` header value one of ours?
@@ -175,6 +192,19 @@ mod tests {
         assert!(!host_ok("evil.example", &h, 8787));
         assert!(!host_ok("", &h, 8787));
         assert!(!host_ok("localhost.evil.example:8787", &h, 8787));
+    }
+
+    #[test]
+    fn lan_hosts_accept_only_private_ip_literals() {
+        let h = hosts(&["@lan"]);
+        for host in ["192.168.1.10:8787", "10.0.0.2", "172.16.0.1", "169.254.1.2", "[fd00::5]:8787", "[fe80::2]"] {
+            assert!(host_ok(host, &h, 8787), "expected LAN address to pass: {host}");
+        }
+        for host in ["example.lan:8787", "8.8.8.8:8787", "127.0.0.1.evil", "[2001:4860:4860::8888]"] {
+            assert!(!host_ok(host, &h, 8787), "unexpected host accepted: {host}");
+        }
+        assert!(origin_ok("http://192.168.1.10:8787", &h, 8787));
+        assert!(!origin_ok("http://example.lan:8787", &h, 8787));
     }
 
     #[test]

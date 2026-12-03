@@ -1,17 +1,21 @@
 services:
   printsearch:
+    image: ghcr.io/print-lab/printsearch:docker
     build: .
     container_name: printsearch
     restart: unless-stopped
     ports:
-      - "127.0.0.1:8787:8787"
+      - "8787:8787"
     environment:
       # The Docker gateway is the peer address seen for local host-to-container connections.
       PRINTSEARCH_LOCAL_PEERS: "172.30.0.1"
       # Uncomment only if Chromium cannot start with its sandbox on your Docker host.
       # PRINTSEARCH_CHROMIUM_NO_SANDBOX: "1"
-      # If exposing the service on your LAN, list the exact browser host/IP here.
-      # PRINTSEARCH_ALLOWED_HOSTS: "printsearch.example.lan,192.168.1.20"
+      # Accept private/LAN IP addresses by default. Add custom DNS names via a .env file.
+      PRINTSEARCH_ALLOWED_HOSTS: "${PRINTSEARCH_ALLOWED_HOSTS:-localhost,127.0.0.1,[::1],@lan,172.30.0.1}"
+      # Preserve Chromium's sandbox unless explicitly enabled in a .env file.
+      PRINTSEARCH_CHROMIUM_NO_SANDBOX: "${PRINTSEARCH_CHROMIUM_NO_SANDBOX:-0}"
+    shm_size: "256mb"
     volumes:
       - printsearch-data:/var/lib/printsearch
     networks:

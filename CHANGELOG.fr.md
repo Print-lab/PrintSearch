@@ -11,7 +11,11 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - Image Docker multi-stage et configuration Docker Compose, avec Chromium, volume persistant et exécution sans privilèges.
 
 ### Sécurité
-- L'accès depuis l'hôte Docker est explicitement autorisé via l'adresse exacte de la passerelle configurée ; l'écoute Compose par défaut reste limitée à `127.0.0.1` sur l'hôte.
+- L'écoute Compose est publiée sur le réseau local ; les requêtes distantes restent limitées à la recherche, tandis que la passerelle Docker exacte est reconnue pour permettre l'administration depuis l'hôte.
+- Les noms d'hôte acceptés par défaut couvrent les adresses IP locales/privées, mais pas les domaines DNS arbitraires.
+
+### Amélioré
+- Espace mémoire partagé de 256 Mio pour réduire les échecs de Chromium dus à la limite Docker par défaut.
 
 ### Corrigé
 - Le build de l'image utilise désormais le `Cargo.lock` pour figer les versions des dépendances.

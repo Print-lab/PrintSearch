@@ -57,9 +57,11 @@ docker compose up -d --build
 
 Open <http://localhost:8787>. Configuration, tokens and logs are persisted in the `printsearch-data` volume. The image includes Chromium for MakerWorld, Thangs and the Thingiverse fallback; the container must be able to launch Chromium to search those sites. The app runs without a tray icon.
 
-By default, Compose publishes the port only on the host's `127.0.0.1`. The dedicated Docker network trusts its gateway as a local peer so the interface and its settings remain usable from the host. Chromium runs as an unprivileged user with its sandbox enabled by default. If your Docker runtime prevents Chromium's sandbox from starting, you may set `PRINTSEARCH_CHROMIUM_NO_SANDBOX=1` under `environment` in `docker-compose.yml`; this weakens browser isolation, so use it only in an isolated container and keep it updated. The Compose network uses `172.30.0.0/24`: if this overlaps with your network, change both the subnet and `PRINTSEARCH_LOCAL_PEERS` together.
+Compose now publishes the port on all host network interfaces (`8787:8787`): from another device on your local network, open `http://SERVER_IP:8787`. Allow port 8787 through the host firewall if needed. Private and local IP addresses are allowed by default through `@lan`; custom DNS hostnames are not. To allow a custom name, create a `.env` file next to `docker-compose.yml`, for example `PRINTSEARCH_ALLOWED_HOSTS=localhost,127.0.0.1,@lan,printsearch.home.lan`.
 
-For LAN access, change the port mapping to `8787:8787` and set `PRINTSEARCH_ALLOWED_HOSTS` under `environment` to the exact hostnames/IPs used (comma-separated). With no authentication, remote clients can search only; settings, tokens and administration remain restricted. Do not expose this service directly to the Internet.
+Without authentication, remote clients can load the interface, search, read connection status (but not token values), and check for updates; they cannot manage accounts or the application. Do not expose this service directly to the Internet: anyone reachable on your LAN can use these functions. The dedicated Docker network trusts its exact gateway for administration from the host. It uses `172.30.0.0/24`; if this overlaps with another network, change both the subnet and `PRINTSEARCH_LOCAL_PEERS` together.
+
+Chromium is included, runs unprivileged and keeps its sandbox enabled. Compose allocates `256 MB` of shared memory to Chromium. If your Docker runtime prevents its sandbox from starting, you may uncomment `PRINTSEARCH_CHROMIUM_NO_SANDBOX=1` in `docker-compose.yml`; this weakens browser isolation, so use it only in an isolated container and keep it updated.
 
 Example: connect a site (the configuration is retained in the volume):
 
@@ -168,7 +170,7 @@ printsearch browser                 # lists detected browsers and the current ch
 printsearch browser edge            # chrome | edge | brave | vivaldi | chromium | auto | /path/to/browser
 ```
 
-The browser runs in the background (no window), with images disabled for speed; your own browsing is untouched.
+The browser runs in the background (no window), with images disabled for speed; your own browsing is untouched. For the Docker deployment, the Chromium executable is installed in the image.
 
 ## Connecting your accounts
 
@@ -247,7 +249,7 @@ PrintSearch can run on a headless Linux machine (a home server, a Raspberry Pi�
 
    Then open `http://printsearch.lan:8787` (or the IP address) from another computer. `PRINTSEARCH_BIND` is an IP address (default `127.0.0.1`: this computer only; the port is always 8787). `PRINTSEARCH_ALLOWED_HOSTS` lists, comma-separated, the host names and addresses typed in the clients' browsers; a request with any other `Host` or `Origin` is refused.
 
-**What other computers can do.** There is no authentication, so when the server listens beyond its own computer, **clients on other computers can only search**. Everything that acts on your accounts or administers the app stays reserved to the computer running PrintSearch: saving tokens, Like and collections, the browser choice, the console, the logs and *Quit*. Do that part on the server itself (`printsearch login …`, `printsearch browser …`) or through an SSH tunnel (`ssh -L 8787:localhost:8787 server`, then open `http://localhost:8787`: through the tunnel you count as local and have everything). Do **not** put a reverse proxy running on the same machine in front of PrintSearch without authentication: its requests would look local. Only expose it on a network you trust, and never forward port 8787 to the Internet. The Thingiverse OAuth login only works on the server itself (its return address is `localhost`): use an App Token there.
+**What other computers can do.** There is no authentication, so when the server listens beyond its own computer, clients on other computers can load the interface, search, read connection status (never token values), and check for updates; they cannot manage accounts or administer the app. In particular, saving tokens, Like and collections, browser choice, the console, logs and *Quit* stay reserved to the computer running PrintSearch. Do that part on the server itself (`printsearch login …`, `printsearch browser …`) or through an SSH tunnel (`ssh -L 8787:localhost:8787 server`, then open `http://localhost:8787`: through the tunnel you count as local and have everything). Do **not** put a reverse proxy running on the same machine in front of PrintSearch without authentication: its requests would look local. Only expose it on a network you trust, and never forward port 8787 to the Internet. The Thingiverse OAuth login only works on the server itself (its return address is `localhost`): use an App Token there.
 
 A minimal systemd service (`/etc/systemd/system/printsearch.service`):
 
