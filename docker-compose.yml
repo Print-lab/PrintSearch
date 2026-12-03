@@ -1,0 +1,28 @@
+services:
+  printsearch:
+    build: .
+    container_name: printsearch
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8787:8787"
+    environment:
+      # The Docker gateway is the peer address seen for local host-to-container connections.
+      PRINTSEARCH_LOCAL_PEERS: "172.30.0.1"
+      # Uncomment only if Chromium cannot start with its sandbox on your Docker host.
+      # PRINTSEARCH_CHROMIUM_NO_SANDBOX: "1"
+      # If exposing the service on your LAN, list the exact browser host/IP here.
+      # PRINTSEARCH_ALLOWED_HOSTS: "printsearch.example.lan,192.168.1.20"
+    volumes:
+      - printsearch-data:/var/lib/printsearch
+    networks:
+      - printsearch
+
+networks:
+  printsearch:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+          gateway: 172.30.0.1
+
+volumes:
+  printsearch-data:

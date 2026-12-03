@@ -2,6 +2,7 @@
 //!
 //! By default the server listens on 127.0.0.1 only. `PRINTSEARCH_BIND=<ip>` (for example `0.0.0.0`) makes it reachable from
 //! other computers; `PRINTSEARCH_ALLOWED_HOSTS=name1,name2` adds the host names or addresses clients use to reach it.
+//! `PRINTSEARCH_LOCAL_PEERS=ip1,ip2` trusts exact peer IPs as local (for example, a Docker bridge gateway).
 //! The port is fixed (the Thingiverse OAuth redirect depends on it).
 //!
 //! There is no authentication, so when the server listens beyond this computer, requests that come from *other* computers
@@ -117,8 +118,20 @@ pub fn remote_may(method: &Method, path: &str) -> bool {
 }
 
 /// Does this peer count as "this computer"? (loopback, or the machine's own address when bound to a specific one)
-pub fn is_local_peer(peer: IpAddr, bound: Option<IpAddr>) -> bool {
-    peer.to_canonical().is_loopback() || bound.map_or(false, |b| b.to_canonical() == peer.to_canonical())
+pub fn is_local_peer(peer: IpAddr, bound: Option<IpAddr>, trusted: &[IpAddr]) -> bool {
+    let peer = peer.to_canonical();
+    peer.is_loopback()
+        || bound.map_or(false, |b| b.to_canonical() == peer)
+        || trusted.iter().any(|ip| ip.to_canonical() == peer)
+}
+
+/// Exact additional peer addresses treated as local (e.g. a container bridge gateway).
+pub fn trusted_local_peers() -> Vec<IpAddr> {
+    parse_trusted_local_peers(&std::env::var("PRINTSEARCH_LOCAL_PEERS").unwrap_or_default())
+}
+
+fn parse_trusted_local_peers(value: &str) -> Vec<IpAddr> {
+    value.split(',').filter_map(|value| value.trim().parse().ok()).collect()
 }
 
 #[cfg(test)]
@@ -210,14 +223,29 @@ mod tests {
     }
 
     #[test]
+    fn trusted_peer_addresses_are_parsed_exactly() {
+        assert_eq!(
+            parse_trusted_local_peers("172.30.0.1, ::1, invalid, 192.168.1.8"),
+            vec![
+                "172.30.0.1".parse::<IpAddr>().unwrap(),
+                "::1".parse::<IpAddr>().unwrap(),
+                "192.168.1.8".parse::<IpAddr>().unwrap(),
+            ]
+        );
+        assert!(parse_trusted_local_peers("").is_empty());
+    }
+
+    #[test]
     fn local_peers() {
         let lan: IpAddr = "192.168.1.10".parse().unwrap();
         let other: IpAddr = "192.168.1.77".parse().unwrap();
-        assert!(is_local_peer("127.0.0.1".parse().unwrap(), None));
-        assert!(is_local_peer("::1".parse().unwrap(), None));
-        assert!(is_local_peer("::ffff:127.0.0.1".parse().unwrap(), None));
-        assert!(!is_local_peer(other, None));
-        assert!(is_local_peer(lan, Some(lan))); // this machine reaching itself through its own LAN address
-        assert!(!is_local_peer(other, Some(lan)));
+        assert!(is_local_peer("127.0.0.1".parse().unwrap(), None, &[]));
+        assert!(is_local_peer("::1".parse().unwrap(), None, &[]));
+        assert!(is_local_peer("::ffff:127.0.0.1".parse().unwrap(), None, &[]));
+        assert!(!is_local_peer(other, None, &[]));
+        assert!(is_local_peer(lan, Some(lan), &[])); // this machine reaching itself through its own LAN address
+        assert!(!is_local_peer(other, Some(lan), &[]));
+        assert!(is_local_peer(other, None, &[other])); // explicitly trusted exact peer address
+        assert!(!is_local_peer(other, None, &[lan]));
     }
 }

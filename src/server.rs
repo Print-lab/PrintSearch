@@ -35,6 +35,7 @@ struct Guard {
     /// The server is reachable from other computers: their requests are limited to searching (see net::remote_may)
     restrict_remote: bool,
     bound: Option<std::net::IpAddr>,
+    trusted_peers: Arc<Vec<std::net::IpAddr>>,
 }
 
 /// Protection against third-party web pages (CSRF, "DNS rebinding"): only requests addressed to one of our host names
@@ -49,7 +50,7 @@ async fn local_only(State(g): State<Guard>, ConnectInfo(peer): ConnectInfo<Socke
     if !(host_ok && origin_ok) {
         return (StatusCode::FORBIDDEN, "forbidden").into_response();
     }
-    if g.restrict_remote && !net::is_local_peer(peer.ip(), g.bound) && !net::remote_may(req.method(), req.uri().path()) {
+    if g.restrict_remote && !net::is_local_peer(peer.ip(), g.bound, &g.trusted_peers) && !net::remote_may(req.method(), req.uri().path()) {
         log_warn!("refused {} {} from {}: only available from the computer running PrintSearch", req.method(), req.uri().path(), peer.ip());
         return (StatusCode::FORBIDDEN, "this action is only available from the computer running PrintSearch").into_response();
     }
@@ -60,7 +61,12 @@ pub async fn run(listener: std::net::TcpListener, open_browser: bool) -> anyhow:
     let cfg = Config::load();
     crate::browser::set_choice(cfg.browser.clone());
     let state: Shared = Arc::new(Mutex::new(cfg));
-    let guard = Guard { hosts: Arc::new(net::allowed_hosts()), restrict_remote: !net::is_loopback_only(), bound: net::specific_bind_ip() };
+    let guard = Guard {
+        hosts: Arc::new(net::allowed_hosts()),
+        restrict_remote: !net::is_loopback_only(),
+        bound: net::specific_bind_ip(),
+        trusted_peers: Arc::new(net::trusted_local_peers()),
+    };
     let app = Router::new()
         .route("/", get(|| async { Html(include_str!("../web/index.html")) }))
         .route("/icons/:name", get(icon))

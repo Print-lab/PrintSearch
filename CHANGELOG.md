@@ -5,6 +5,17 @@
 All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+- Multi-stage Docker image and Docker Compose setup with Chromium, persistent storage and an unprivileged runtime user.
+
+### Security
+- Docker host access is explicitly allowed using the configured exact gateway address; the default Compose port binding remains limited to host `127.0.0.1`.
+
+### Fixed
+- The image build now uses `Cargo.lock` to pin dependency versions.
+
 ## [0.3.0] - 2026-11-22
 
 ### Added

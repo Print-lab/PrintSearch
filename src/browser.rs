@@ -244,19 +244,25 @@ fn launch() -> Result<Arc<Browser>> {
     let found = resolve(choice.as_deref())?;
     let started = Instant::now();
     log_info!("starting the background browser: {}", found.as_ref().map(|f| f.path.as_str()).unwrap_or("(automatic detection by the library)"));
+    let mut args = vec![
+        OsStr::new("--disable-blink-features=AutomationControlled"),
+        OsStr::new("--blink-settings=imagesEnabled=false"),
+        OsStr::new("--mute-audio"),
+        OsStr::new("--disable-extensions"),
+        OsStr::new("--disable-background-networking"),
+        OsStr::new("--no-first-run"),
+    ];
+    // Containers commonly disable the Linux namespace sandbox. This opt-in is intended only for
+    // isolated containers; keep Chromium's sandbox enabled for normal desktop installations.
+    if std::env::var_os("PRINTSEARCH_CHROMIUM_NO_SANDBOX").is_some() {
+        args.push(OsStr::new("--no-sandbox"));
+    }
     let opts = LaunchOptions::default_builder()
         .path(found.map(|f| PathBuf::from(f.path)))
         .headless(true)
         .window_size(Some((1366, 900)))
         .idle_browser_timeout(Duration::from_secs(3600))
-        .args(vec![
-            OsStr::new("--disable-blink-features=AutomationControlled"),
-            OsStr::new("--blink-settings=imagesEnabled=false"),
-            OsStr::new("--mute-audio"),
-            OsStr::new("--disable-extensions"),
-            OsStr::new("--disable-background-networking"),
-            OsStr::new("--no-first-run"),
-        ])
+        .args(args)
         .ignore_default_args(vec![OsStr::new("--enable-automation")])
         .build()
         .map_err(|e| anyhow!("{e}"))?;

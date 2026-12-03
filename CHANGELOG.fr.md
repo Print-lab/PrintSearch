@@ -5,6 +5,17 @@
 Les changements notables du projet sont consignés ici.
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le projet utilise le [versionnage sémantique](https://semver.org/lang/fr/).
 
+## Non publié
+
+### Ajouté
+- Image Docker multi-stage et configuration Docker Compose, avec Chromium, volume persistant et exécution sans privilèges.
+
+### Sécurité
+- L'accès depuis l'hôte Docker est explicitement autorisé via l'adresse exacte de la passerelle configurée ; l'écoute Compose par défaut reste limitée à `127.0.0.1` sur l'hôte.
+
+### Corrigé
+- Le build de l'image utilise désormais le `Cargo.lock` pour figer les versions des dépendances.
+
 ## [0.3.0] - 2026-11-22
 
 ### Ajouté

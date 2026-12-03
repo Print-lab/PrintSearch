@@ -47,6 +47,28 @@ cargo build --release
 
 Le binaire est `target/release/printsearch` (`target\release\printsearch.exe` sous Windows). L'interface web et les icônes y sont intégrées : un seul fichier.
 
+### Docker / Docker Compose
+
+Depuis la racine du dépôt, avec Docker Engine et le plugin Compose installés :
+
+```bash
+docker compose up -d --build
+```
+
+Ouvrez <http://localhost:8787>. Le conteneur conserve la configuration, les jetons et les journaux dans le volume `printsearch-data`. Le navigateur Chromium nécessaire à MakerWorld, Thangs et au repli Thingiverse est inclus ; les recherches de ces sites nécessitent donc que le conteneur puisse lancer Chromium. L'application tourne sans icône de barre d'état.
+
+Par défaut, Compose ne publie le port que sur `127.0.0.1` de l'hôte. Le réseau Docker dédié ajoute sa passerelle comme pair local de confiance afin que l'interface et ses paramètres restent utilisables depuis l'hôte. Le conteneur fait tourner Chromium comme utilisateur non privilégié et garde son sandbox activé par défaut. Si votre moteur Docker interdit le sandbox Chromium, vous pouvez activer `PRINTSEARCH_CHROMIUM_NO_SANDBOX=1` dans la section `environment` de `docker-compose.yml` ; cela réduit l'isolation du navigateur, donc réservez cette option à un conteneur isolé et mettez-le à jour régulièrement. Le réseau Compose utilise la plage `172.30.0.0/24` : si elle chevauche votre réseau, modifiez le sous-réseau et `PRINTSEARCH_LOCAL_PEERS` ensemble.
+
+Pour un accès LAN, changez la publication du port en `8787:8787` et définissez `PRINTSEARCH_ALLOWED_HOSTS` sous `environment` avec les noms/IP utilisés (séparés par des virgules). Sans authentification, les clients distants ne peuvent alors que rechercher ; paramètres, jetons et administration restent restreints. N'exposez pas ce service directement sur Internet.
+
+Exemple de connexion à un site (la configuration est conservée dans le volume) :
+
+```bash
+docker compose exec printsearch printsearch login printables --token <JETON>
+```
+
+Arrêt : `docker compose down` (le volume et les données sont conservés). Pour supprimer aussi les données : `docker compose down -v`.
+
 ### Paquet Debian / Ubuntu (`.deb`)
 
 ```bash

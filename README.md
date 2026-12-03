@@ -47,6 +47,28 @@ cargo build --release
 
 The binary is `target/release/printsearch` (`target\release\printsearch.exe` on Windows). The web interface and the icons are embedded in it: it is a single file.
 
+### Docker / Docker Compose
+
+With Docker Engine and the Compose plugin installed, run from the repository root:
+
+```bash
+docker compose up -d --build
+```
+
+Open <http://localhost:8787>. Configuration, tokens and logs are persisted in the `printsearch-data` volume. The image includes Chromium for MakerWorld, Thangs and the Thingiverse fallback; the container must be able to launch Chromium to search those sites. The app runs without a tray icon.
+
+By default, Compose publishes the port only on the host's `127.0.0.1`. The dedicated Docker network trusts its gateway as a local peer so the interface and its settings remain usable from the host. Chromium runs as an unprivileged user with its sandbox enabled by default. If your Docker runtime prevents Chromium's sandbox from starting, you may set `PRINTSEARCH_CHROMIUM_NO_SANDBOX=1` under `environment` in `docker-compose.yml`; this weakens browser isolation, so use it only in an isolated container and keep it updated. The Compose network uses `172.30.0.0/24`: if this overlaps with your network, change both the subnet and `PRINTSEARCH_LOCAL_PEERS` together.
+
+For LAN access, change the port mapping to `8787:8787` and set `PRINTSEARCH_ALLOWED_HOSTS` under `environment` to the exact hostnames/IPs used (comma-separated). With no authentication, remote clients can search only; settings, tokens and administration remain restricted. Do not expose this service directly to the Internet.
+
+Example: connect a site (the configuration is retained in the volume):
+
+```bash
+docker compose exec printsearch printsearch login printables --token <TOKEN>
+```
+
+Stop with `docker compose down` (the volume and its data are kept). To remove the data too, run `docker compose down -v`.
+
 ### Debian / Ubuntu package (`.deb`)
 
 ```bash
