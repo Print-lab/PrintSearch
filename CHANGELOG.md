@@ -16,6 +16,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Improved
 - 256 MiB shared memory allocation reduces Chromium failures caused by Docker's small default limit.
+- Compose defaults to Chromium's `--no-sandbox` for CasaOS/Docker hosts that block its namespace sandbox; non-Docker installs keep sandboxing enabled. Chromium still runs as an unprivileged user.
 
 ### Fixed
 - The image build now uses `Cargo.lock` to pin dependency versions.

@@ -20,7 +20,8 @@ ENV DEBIAN_FRONTEND=noninteractive \
     XDG_CONFIG_HOME=/var/lib/printsearch/config \
     XDG_DATA_HOME=/var/lib/printsearch/data \
     PRINTSEARCH_BIND=0.0.0.0 \
-    PRINTSEARCH_ALLOWED_HOSTS="localhost,127.0.0.1,@lan"
+    PRINTSEARCH_ALLOWED_HOSTS="localhost,127.0.0.1,@lan" \
+    PRINTSEARCH_CHROMIUM_NO_SANDBOX=1
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates chromium fonts-liberation libgcc-s1 \

@@ -61,7 +61,9 @@ Compose now publishes the port on all host network interfaces (`8787:8787`): fro
 
 Without authentication, remote clients can load the interface, search, read connection status (but not token values), and check for updates; they cannot manage accounts or the application. Do not expose this service directly to the Internet: anyone reachable on your LAN can use these functions. The dedicated Docker network trusts its exact gateway for administration from the host. It uses `172.30.0.0/24`; if this overlaps with another network, change both the subnet and `PRINTSEARCH_LOCAL_PEERS` together.
 
-Chromium is included, runs unprivileged and keeps its sandbox enabled. Compose allocates `256 MB` of shared memory to Chromium. If your Docker runtime prevents its sandbox from starting, you may uncomment `PRINTSEARCH_CHROMIUM_NO_SANDBOX=1` in `docker-compose.yml`; this weakens browser isolation, so use it only in an isolated container and keep it updated.
+The built-in console is under **Settings → Advanced settings → Open the console**. It accepts commands such as `search`, `logs`, `status`, `browser` and `update`. Admin commands from another LAN device are denied by default. To enable the console from a trusted device, set `PRINTSEARCH_LOCAL_PEERS` to its fixed IP **and** the Docker gateway in the container environment (or in `.env` if CasaOS loads it), for example `PRINTSEARCH_LOCAL_PEERS=172.30.0.1,192.168.1.50`. Replace `192.168.1.50` with the client device's IP, then recreate/restart the container. This grants those IPs full administrative access, including tokens and stopping PrintSearch, so only trust devices you control.
+
+Chromium is included and Compose allocates `256 MB` of shared memory to it. Compose enables Chromium's `--no-sandbox` by default because some CasaOS/Docker kernels block its namespace sandbox; it still runs as an unprivileged user. This weakens browser isolation. If sandboxing works on your host, set `PRINTSEARCH_CHROMIUM_NO_SANDBOX=0` in `.env` to turn it back on.
 
 Example: connect a site (the configuration is retained in the volume):
 
