@@ -13,6 +13,8 @@ services:
       # CasaOS/Docker kernels often block Chromium's namespace sandbox. This runs it as a
       # non-root user, but lowers browser isolation; set to 0 only if sandbox works on your host.
       PRINTSEARCH_CHROMIUM_NO_SANDBOX: "${PRINTSEARCH_CHROMIUM_NO_SANDBOX:-1}"
+      # Low-memory NAS devices run one Chromium tab at a time by default.
+      PRINTSEARCH_BROWSER_MAX_TABS: "${PRINTSEARCH_BROWSER_MAX_TABS:-1}"
       # Accept private/LAN IP addresses by default. Add custom DNS names via a .env file.
       PRINTSEARCH_ALLOWED_HOSTS: "${PRINTSEARCH_ALLOWED_HOSTS:-localhost,127.0.0.1,[::1],@lan,172.30.0.1}"
     shm_size: "256mb"

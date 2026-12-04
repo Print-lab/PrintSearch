@@ -17,6 +17,8 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 ### Amélioré
 - Espace mémoire partagé de 256 Mio pour réduire les échecs de Chromium dus à la limite Docker par défaut.
 - Configuration Compose adaptée aux hôtes CasaOS/Docker qui bloquent le sandbox Chromium : l'option `--no-sandbox` est activée par défaut dans Compose, mais reste désactivée pour les installations hors Docker. Le navigateur tourne toujours comme utilisateur non privilégié.
+- Limite par défaut d'un onglet Chromium simultané dans Compose pour réduire la pression mémoire sur les NAS ; elle reste configurable jusqu'à trois onglets.
+- Délai de communication CDP porté de 10 à 30 secondes et délai de lecture de page porté à 90 secondes pour réduire les timeouts sur du matériel lent.
 
 ### Corrigé
 - Le build de l'image utilise désormais le `Cargo.lock` pour figer les versions des dépendances.

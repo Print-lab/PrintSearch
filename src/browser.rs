@@ -43,10 +43,16 @@ pub struct Found {
     pub path: String,
 }
 
-const UA: &str = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
 const CACHE_TTL: Duration = Duration::from_secs(600);
 const CACHE_MAX: usize = 40;
 const MAX_TABS: usize = 3;
+
+fn configured_tab_limit(value: Option<&str>) -> usize {
+    value
+        .and_then(|v| v.trim().parse::<usize>().ok())
+        .filter(|v| (1..=MAX_TABS).contains(v))
+        .unwrap_or(MAX_TABS)
+}
 
 type CacheMap = HashMap<String, (Instant, Vec<Card>, bool)>;
 static BROWSER: Mutex<Option<Arc<Browser>>> = Mutex::new(None);
@@ -290,7 +296,7 @@ fn launch() -> Result<Arc<Browser>> {
 
 #[cfg(test)]
 mod sandbox_tests {
-    use super::chromium_no_sandbox_enabled;
+    use super::{chromium_no_sandbox_enabled, MAX_TABS};
 
     #[test]
     fn no_sandbox_requires_explicit_truthy_value() {
@@ -299,6 +305,15 @@ mod sandbox_tests {
         }
         for value in ["", "0", "false", "no", "enabled"] {
             assert!(!chromium_no_sandbox_enabled(value), "{value:?}");
+        }
+    }
+
+    #[test]
+    fn browser_tab_limit_is_bounded_and_uses_safe_default() {
+        assert_eq!(super::configured_tab_limit(None), MAX_TABS);
+        assert_eq!(super::configured_tab_limit(Some("2")), 2);
+        for value in ["0", "4", "bad", ""] {
+            assert_eq!(super::configured_tab_limit(Some(value)), MAX_TABS, "{value:?}");
         }
     }
 }
@@ -327,13 +342,15 @@ fn cache_put(url: &str, cards: &[Card], exhausted: bool) {
 pub async fn scrape_cards(url: String, id_re: &'static str, needed: usize) -> Result<Vec<Card>> {
     // At most MAX_TABS simultaneous reads: several sites are read by the same browser, and opening
     // ten tabs at once would slow it down for everybody. The others wait for their turn.
-    static TABS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(MAX_TABS);
+    static TABS: tokio::sync::OnceCell<tokio::sync::Semaphore> = tokio::sync::OnceCell::const_new();
+    let tab_limit = configured_tab_limit(std::env::var("PRINTSEARCH_BROWSER_MAX_TABS").ok().as_deref());
+    let semaphore = TABS.get_or_init(|| async move { tokio::sync::Semaphore::new(tab_limit) }).await;
     let job = async {
-        let _permit = TABS.acquire().await?;
+        let _permit = semaphore.acquire().await?;
         tokio::task::spawn_blocking(move || scrape_blocking(&url, id_re, needed)).await?
     };
-    // Global safeguard: a read (waiting included) can never block the search for more than 150 s
-    match tokio::time::timeout(Duration::from_secs(150), job).await {
+    // Global safeguard: a read (waiting included) can never block the search for more than 200 s
+    match tokio::time::timeout(Duration::from_secs(200), job).await {
         Ok(r) => r,
         Err(_) => bail!("page reading timed out"),
     }
@@ -345,11 +362,20 @@ fn scrape_blocking(url: &str, id_re: &str, needed: usize) -> Result<Vec<Card>> {
     }
     let browser = browser()?;
     let tab = browser.new_tab()?;
-    tab.set_default_timeout(Duration::from_secs(10)); // no call to the browser stays blocked for long
-    let _ = tab.set_user_agent(UA, None, None);
+    // headless_chrome's synchronous CDP calls use this as their transport timeout too.
+    // Ten seconds was too short for slow CasaOS/Raspberry Pi deployments and generated
+    // "The event waited for never came" during navigation and page evaluation.
+    tab.set_default_timeout(Duration::from_secs(30));
+    // Match the installed Chromium version instead of advertising the stale, hard-coded Chrome 124 UA.
+    let version = browser.get_version()?;
+    let ua = version.user_agent.replace("HeadlessChrome/", "Chrome/");
+    tab.set_user_agent(&ua, Some("en-US,en;q=0.9"), Some("Linux x86_64"))
+        .context("could not configure the background browser")?;
     let js = JS.replace("__RE__", &serde_json::to_string(id_re)?);
     let result = poll(&tab, url, &js, needed);
-    let _ = tab.close(true);
+    if let Err(e) = tab.close(true) {
+        log_warn!("could not close browser tab cleanly: {e:#}");
+    }
     touch();
     let (cards, exhausted) = result?;
     cache_put(url, &cards, exhausted);
@@ -360,20 +386,42 @@ fn poll(tab: &Arc<Tab>, url: &str, js: &str, needed: usize) -> Result<(Vec<Card>
     tab.navigate_to(url)?; // no wait for "load": the page is read as it renders
     let start = Instant::now();
     let (mut cards, mut stagnant, mut diag) = (Vec::<Card>::new(), 0u32, String::new());
+    let mut diagnostic_enriched = false;
     let mut exhausted = false;
 
-    while start.elapsed() < Duration::from_secs(35) {
+    while start.elapsed() < Duration::from_secs(90) {
         std::thread::sleep(Duration::from_millis(250));
-        let scan: Scan = tab
-            .evaluate(js, false)
-            .ok()
-            .and_then(|o| o.value)
-            .and_then(|v| v.as_str().map(String::from))
-            .and_then(|s| serde_json::from_str(&s).ok())
-            .unwrap_or_default();
+        let evaluated = match tab.evaluate(js, false) {
+            Ok(value) => value
+                .value
+                .and_then(|v| v.as_str().map(String::from))
+                .and_then(|value| serde_json::from_str::<Scan>(&value).ok()),
+            Err(error) => {
+                diag = format!("browser page evaluation failed: {error}");
+                None
+            }
+        };
+        let Some(scan) = evaluated else {
+            continue;
+        };
 
         if scan.cards.is_empty() {
-            diag = format!("title \"{}\", start of the text: \"{}\"", scan.title, scan.text);
+            if diag.is_empty() {
+                diag = format!("title \"{}\", start of the text: \"{}\"", scan.title, scan.text);
+            }
+            if !diagnostic_enriched && start.elapsed() >= Duration::from_secs(20) {
+                if let Ok(title) = tab.get_title() {
+                    if !title.is_empty() {
+                        let current_url = tab.get_url();
+                        let host = current_url
+                            .split_once("://")
+                            .map(|(_, rest)| rest.split(['/', '?', '#']).next().unwrap_or("unknown"))
+                            .unwrap_or("unknown");
+                        diag = format!("title {title:?}, current host {host:?}");
+                    }
+                }
+                diagnostic_enriched = true;
+            }
             continue;
         }
         stagnant = if scan.cards.len() > cards.len() { 0 } else { stagnant + 1 };

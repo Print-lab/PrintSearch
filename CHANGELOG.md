@@ -17,6 +17,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Improved
 - 256 MiB shared memory allocation reduces Chromium failures caused by Docker's small default limit.
 - Compose defaults to Chromium's `--no-sandbox` for CasaOS/Docker hosts that block its namespace sandbox; non-Docker installs keep sandboxing enabled. Chromium still runs as an unprivileged user.
+- Compose defaults to one concurrent Chromium tab to reduce memory pressure on NAS devices; it remains configurable up to three tabs.
+- CDP communication timeout increased from 10 to 30 seconds and page-reading timeout raised to 90 seconds to reduce timeouts on slower hardware.
 
 ### Fixed
 - The image build now uses `Cargo.lock` to pin dependency versions.
