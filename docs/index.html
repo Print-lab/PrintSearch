@@ -1,13 +1,12 @@
 <!DOCTYPE html>
 <html lang="en">
-<link rel="icon" type="image/png" href="https://raw.githubusercontent.com/Print-lab/PrintSearch/refs/heads/main/printsearch/packaging/printsearch.png">
-<link rel="apple-touch-icon" href="https://raw.githubusercontent.com/Print-lab/PrintSearch/refs/heads/main/printsearch/packaging/printsearch.png">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PrintSearch</title>
 <meta name="description" content="PrintSearch">
-<link id="favicon" rel="icon" href="https://raw.githubusercontent.com/Print-lab/PrintSearch/main/logo.png">
+<link rel="icon" type="image/png" href="https://raw.githubusercontent.com/Print-lab/PrintSearch/refs/heads/main/printsearch/packaging/printsearch.png">
+<link rel="apple-touch-icon" href="https://raw.githubusercontent.com/Print-lab/PrintSearch/refs/heads/main/printsearch/packaging/printsearch.png">
 <style>
   :root{
     --bg:#0f1117; --bg2:#171a23; --card:#1c2030; --border:#2a3045;
@@ -69,10 +68,11 @@
   .shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:20px}
   .shots .shot{margin:0;max-width:none}
 
-  .dl-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:20px}
+  .dl-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:20px}
   .dl{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:26px;text-align:center}
   .dl h3{margin-bottom:6px}
   .dl p{color:var(--muted);font-size:.9rem;margin-bottom:18px;min-height:44px}
+  .badge{display:inline-block;background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;font-size:.7rem;font-weight:700;padding:2px 9px;border-radius:999px;margin-left:6px;vertical-align:middle}
   pre{background:#0a0c12;border:1px solid var(--border);border-radius:10px;padding:16px;overflow-x:auto;font-size:.88rem;color:#cfe3ff;margin-top:14px}
   code{font-family:ui-monospace,Consolas,monospace}
   .block{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:26px;margin-top:26px}
@@ -168,6 +168,7 @@
       <div class="card"><div class="ico">⌨️</div><h3 data-i18n="f7_t"></h3><p data-i18n="f7_d"></p></div>
       <div class="card"><div class="ico">🌍</div><h3 data-i18n="f8_t"></h3><p data-i18n="f8_d"></p></div>
       <div class="card"><div class="ico">🔄</div><h3 data-i18n="f9_t"></h3><p data-i18n="f9_d"></p></div>
+      <div class="card"><div class="ico">📱</div><h3 data-i18n="f10_t"></h3><p data-i18n="f10_d"></p></div>
     </div>
   </div>
 </section>
@@ -205,6 +206,11 @@
         <a class="btn btn-primary" href="#docker" data-i18n="dl_dk_btn"></a>
       </div>
       <div class="dl">
+        <h3>🤖 Android <span class="badge" data-i18n="new_badge"></span></h3>
+        <p data-i18n="dl_and"></p>
+        <a class="btn btn-primary" href="https://github.com/Print-lab/PrintSearch-android" data-i18n="dl_and_btn"></a>
+      </div>
+      <div class="dl">
         <h3 data-i18n="dl_src_t"></h3>
         <p data-i18n="dl_src"></p>
         <a class="btn btn-ghost" href="https://github.com/Print-lab/PrintSearch" data-i18n="dl_src_btn"></a>
@@ -233,6 +239,26 @@ docker compose down
 # stop AND delete data
 docker compose down -v</code></pre>
       <p class="note" data-i18n-html="dk_branch_n"></p>
+    </div>
+
+    <div class="block" id="android">
+      <h3>🤖 Android</h3>
+      <p class="note" style="margin-top:0" data-i18n-html="an_intro"></p>
+
+      <h4 data-i18n="an_modes_t"></h4>
+      <p class="note" data-i18n-html="an_modes_n"></p>
+
+      <h4 data-i18n="an_server_t"></h4>
+      <pre><code># on the PrintSearch server
+PRINTSEARCH_BIND=0.0.0.0
+PRINTSEARCH_ALLOWED_HOSTS=localhost,127.0.0.1,@lan,YOUR_SERVER_ADDRESS</code></pre>
+      <p class="note" data-i18n-html="an_server_n"></p>
+
+      <h4 data-i18n="an_build_t"></h4>
+      <pre><code>git clone https://github.com/Print-lab/PrintSearch-android.git
+cd PrintSearch-android
+./gradlew assembleDebug</code></pre>
+      <p class="note" data-i18n-html="an_build_n"></p>
     </div>
 
     <div class="block">
@@ -298,6 +324,7 @@ sudo apt install ./printsearch_*_amd64.deb</code></pre>
       <details><summary data-i18n="q6"></summary><div class="ans" data-i18n-html="a6"></div></details>
       <details><summary data-i18n="q7"></summary><div class="ans" data-i18n-html="a7"></div></details>
       <details><summary data-i18n="q8"></summary><div class="ans" data-i18n-html="a8"></div></details>
+      <details><summary data-i18n="q9"></summary><div class="ans" data-i18n-html="a9"></div></details>
     </div>
   </div>
 </section>
@@ -311,7 +338,7 @@ sudo apt install ./printsearch_*_amd64.deb</code></pre>
 <footer>
   <div class="container">
     <p data-i18n-html="foot"></p>
-    <p style="margin-top:8px"><a href="https://github.com/Print-lab/PrintSearch">GitHub</a> · <a href="https://github.com/Print-lab/PrintSearch/releases">Releases</a> · <a href="https://github.com/Print-lab/PrintSearch/blob/main/CHANGELOG.fr.md">Changelog</a></p>
+    <p style="margin-top:8px"><a href="https://github.com/Print-lab/PrintSearch">GitHub</a> · <a href="https://github.com/Print-lab/PrintSearch-android">Android</a> · <a href="https://github.com/Print-lab/PrintSearch/releases">Releases</a> · <a href="https://github.com/Print-lab/PrintSearch/blob/main/CHANGELOG.fr.md">Changelog</a></p>
   </div>
 </footer>
 
@@ -323,7 +350,7 @@ const T = {
 en: {
   nav_features:"Features", nav_shots:"Screenshots", nav_download:"Download", nav_faq:"FAQ",
   hero_title_a:"One search for", hero_title_b:"all your 3D models",
-  hero_lead:"PrintSearch searches Thingiverse, Printables, MakerWorld and more at once, from a single local web interface.",
+  hero_lead:"PrintSearch searches Thingiverse, Printables, MakerWorld, Thangs, Cults and MyMiniFactory at once. Local, free and open source: no account, no cloud. Available on desktop, Docker and Android.",
   hero_dl:"Download", hero_src:"View source",
   sites_title:"Supported sites", sites_sub:"Search all of them in one place.",
   feat_title:"Main features", feat_sub:"Everything you need to find your next print.",
@@ -336,16 +363,26 @@ en: {
   f7_t:"Command line", f7_d:"Start, update and stop PrintSearch from the terminal.",
   f8_t:"Multilingual", f8_d:"Interface available in several languages.",
   f9_t:"Easy updates", f9_d:"Update with a single command.",
+  f10_t:"Android app", f10_d:"A native Android version searches all six sites from your phone, alone or through your own PrintSearch server.",
   shots_title:"Screenshots", shots_sub:"A quick look at the interface.",
   dl_title:"Download", dl_sub:"Pick the version that fits your system.",
   dl_win:"Installer for Windows.", dl_win_btn:"Download for Windows",
   dl_deb:".deb package for Debian and Ubuntu.", dl_deb_btn:"Download .deb",
   dl_dk:"Run PrintSearch in a container.", dl_dk_btn:"See commands",
+  new_badge:"New",
+  dl_and:"Native app for Android 8.0+, built with Kotlin and Jetpack Compose.", dl_and_btn:"Get the Android app",
   dl_src_t:"🛠️ From source", dl_src:"Build it yourself with Rust.", dl_src_btn:"Open the repository",
   dk_intro:"Docker files are on the docker branch of the repository.",
   dk_up_t:"Start", dk_up_n:"Then open the web interface in your browser (see the <code>docker</code> branch README for the port).",
   dk_login_t:"Log in to a site", dk_manage_t:"Manage the container",
   dk_branch_n:"Exact commands and options: <a href=\"https://github.com/Print-lab/PrintSearch/tree/docker\">docker branch</a>.",
+  an_intro:"The native Android companion of PrintSearch. It searches the six sites from your phone, with the same interface, colours (light and dark) and languages (English, French, German) as the desktop app. Requires Android 8.0 or newer. For now it is built from source or installed from the APK on the <a href=\"https://github.com/Print-lab/PrintSearch-android\">repository</a> page.",
+  an_modes_t:"Two search modes",
+  an_modes_n:"<strong>Search on this phone</strong>: the app queries the sites itself (Printables needs nothing; Thingiverse, Cults and MyMiniFactory use an optional or required key; MakerWorld and Thangs are read through a WebView). <strong>Connect to a PrintSearch server</strong>: the app uses your desktop or Docker server, so no keys are needed on the phone.",
+  an_server_t:"Use your own PrintSearch server",
+  an_server_n:"Set the port-8787 server address in the app's Settings. Plain <code>http://</code> is accepted only on a local network; anything else needs <code>https://</code>. <em>Test connection</em> shows the server version and which sites have a key.",
+  an_build_t:"Build the app",
+  an_build_n:"Requires Android Studio, JDK 17+ and Android SDK Platform 37. API keys are stored encrypted with the Android Keystore.",
   b1_t:"Build from source", b1_n:"Requires Rust and Cargo.",
   b2_t:"Build a .deb package",
   b3_t:"Windows installer", b3_n:"Get the latest installer from the <a href=\"https://github.com/Print-lab/PrintSearch/releases\">Releases page</a>.",
@@ -361,13 +398,14 @@ en: {
   q6:"How do I use it with Docker?", a6:"Use the <code>docker</code> branch and <code>docker compose up -d --build</code>.",
   q7:"Do I need accounts or tokens?", a7:"Some sites may need a token. Use the <code>login</code> command.",
   q8:"Where can I report a bug?", a8:"Open an issue on the <a href=\"https://github.com/Print-lab/PrintSearch/issues\">GitHub repository</a>.",
+  q9:"Is there an Android version?", a9:"Yes: <a href=\"https://github.com/Print-lab/PrintSearch-android\">PrintSearch for Android</a>. It can search on its own or connect to your PrintSearch server (desktop or Docker). Likes and collections are not available on the phone; they stay on the server.",
   warn:"PrintSearch is an independent project and is not affiliated with the listed sites.",
   foot:"PrintSearch · open source project by Print-lab"
 },
 fr: {
   nav_features:"Fonctionnalités", nav_shots:"Captures", nav_download:"Téléchargement", nav_faq:"FAQ",
   hero_title_a:"Une seule recherche pour", hero_title_b:"tous vos modèles 3D",
-  hero_lead:"PrintSearch interroge Thingiverse, Printables, MakerWorld et d'autres sites en une fois, depuis une interface web locale.",
+  hero_lead:"PrintSearch interroge Thingiverse, Printables, MakerWorld, Thangs, Cults et MyMiniFactory en même temps. Local, libre et gratuit : sans compte, sans cloud. Disponible sur ordinateur, Docker et Android.",
   hero_dl:"Télécharger", hero_src:"Voir le code source",
   sites_title:"Sites pris en charge", sites_sub:"Cherchez sur tous en un seul endroit.",
   feat_title:"Fonctionnalités principales", feat_sub:"Tout pour trouver votre prochaine impression.",
@@ -380,16 +418,26 @@ fr: {
   f7_t:"Ligne de commande", f7_d:"Démarrez, mettez à jour et arrêtez PrintSearch depuis le terminal.",
   f8_t:"Multilingue", f8_d:"Interface disponible en plusieurs langues.",
   f9_t:"Mises à jour faciles", f9_d:"Mettez à jour avec une seule commande.",
+  f10_t:"Application Android", f10_d:"Une version Android native interroge les six sites depuis votre téléphone, seule ou via votre propre serveur PrintSearch.",
   shots_title:"Captures d'écran", shots_sub:"Un aperçu de l'interface.",
   dl_title:"Téléchargement", dl_sub:"Choisissez la version adaptée à votre système.",
   dl_win:"Installateur pour Windows.", dl_win_btn:"Télécharger pour Windows",
   dl_deb:"Paquet .deb pour Debian et Ubuntu.", dl_deb_btn:"Télécharger le .deb",
   dl_dk:"Lancez PrintSearch dans un conteneur.", dl_dk_btn:"Voir les commandes",
+  new_badge:"Nouveau",
+  dl_and:"Application native pour Android 8.0+, en Kotlin et Jetpack Compose.", dl_and_btn:"Obtenir l'app Android",
   dl_src_t:"🛠️ Depuis les sources", dl_src:"Compilez-le vous-même avec Rust.", dl_src_btn:"Ouvrir le dépôt",
   dk_intro:"Les fichiers Docker se trouvent sur la branche docker du dépôt.",
   dk_up_t:"Démarrer", dk_up_n:"Ouvrez ensuite l'interface web dans votre navigateur (voir le README de la branche <code>docker</code> pour le port).",
   dk_login_t:"Se connecter à un site", dk_manage_t:"Gérer le conteneur",
   dk_branch_n:"Commandes et options exactes : <a href=\"https://github.com/Print-lab/PrintSearch/tree/docker\">branche docker</a>.",
+  an_intro:"Le compagnon Android natif de PrintSearch. Il interroge les six sites depuis votre téléphone, avec la même interface, les mêmes couleurs (clair et sombre) et les mêmes langues (anglais, français, allemand) que l'application de bureau. Nécessite Android 8.0 ou plus récent. Pour l'instant, elle se compile depuis les sources ou s'installe via l'APK depuis la page du <a href=\"https://github.com/Print-lab/PrintSearch-android\">dépôt</a>.",
+  an_modes_t:"Deux modes de recherche",
+  an_modes_n:"<strong>Rechercher sur ce téléphone</strong> : l'app interroge elle-même les sites (Printables ne demande rien ; Thingiverse, Cults et MyMiniFactory utilisent une clé optionnelle ou obligatoire ; MakerWorld et Thangs sont lus via une WebView). <strong>Se connecter à un serveur PrintSearch</strong> : l'app utilise votre serveur de bureau ou Docker, aucune clé n'est donc nécessaire sur le téléphone.",
+  an_server_t:"Utiliser votre propre serveur PrintSearch",
+  an_server_n:"Indiquez l'adresse du serveur (port 8787) dans les Paramètres de l'app. Le <code>http://</code> simple n'est accepté que sur un réseau local ; sinon il faut <code>https://</code>. <em>Tester la connexion</em> affiche la version du serveur et les sites qui ont une clé.",
+  an_build_t:"Compiler l'application",
+  an_build_n:"Nécessite Android Studio, un JDK 17+ et le SDK Android Platform 37. Les clés d'API sont chiffrées avec l'Android Keystore.",
   b1_t:"Compiler depuis les sources", b1_n:"Nécessite Rust et Cargo.",
   b2_t:"Créer un paquet .deb",
   b3_t:"Installateur Windows", b3_n:"Récupérez le dernier installateur sur la <a href=\"https://github.com/Print-lab/PrintSearch/releases\">page Releases</a>.",
@@ -405,13 +453,14 @@ fr: {
   q6:"Comment l'utiliser avec Docker ?", a6:"Utilisez la branche <code>docker</code> et <code>docker compose up -d --build</code>.",
   q7:"Faut-il des comptes ou des jetons ?", a7:"Certains sites peuvent demander un jeton. Utilisez la commande <code>login</code>.",
   q8:"Où signaler un bug ?", a8:"Ouvrez une issue sur le <a href=\"https://github.com/Print-lab/PrintSearch/issues\">dépôt GitHub</a>.",
+  q9:"Existe-t-il une version Android ?", a9:"Oui : <a href=\"https://github.com/Print-lab/PrintSearch-android\">PrintSearch pour Android</a>. Elle peut chercher seule ou se connecter à votre serveur PrintSearch (bureau ou Docker). Les likes et collections ne sont pas disponibles sur le téléphone ; ils restent sur le serveur.",
   warn:"PrintSearch est un projet indépendant, non affilié aux sites listés.",
   foot:"PrintSearch · projet open source de Print-lab"
 },
 de: {
   nav_features:"Funktionen", nav_shots:"Screenshots", nav_download:"Download", nav_faq:"FAQ",
   hero_title_a:"Eine Suche für", hero_title_b:"alle deine 3D-Modelle",
-  hero_lead:"PrintSearch durchsucht Thingiverse, Printables, MakerWorld und mehr gleichzeitig, über eine lokale Weboberfläche.",
+  hero_lead:"PrintSearch durchsucht Thingiverse, Printables, MakerWorld, Thangs, Cults und MyMiniFactory gleichzeitig. Lokal, kostenlos und Open Source: ohne Konto, ohne Cloud. Verfügbar für Desktop, Docker und Android.",
   hero_dl:"Herunterladen", hero_src:"Quellcode ansehen",
   sites_title:"Unterstützte Seiten", sites_sub:"Alle an einem Ort durchsuchen.",
   feat_title:"Hauptfunktionen", feat_sub:"Alles, um deinen nächsten Druck zu finden.",
@@ -424,16 +473,26 @@ de: {
   f7_t:"Kommandozeile", f7_d:"PrintSearch im Terminal starten, aktualisieren und beenden.",
   f8_t:"Mehrsprachig", f8_d:"Oberfläche in mehreren Sprachen verfügbar.",
   f9_t:"Einfache Updates", f9_d:"Aktualisiere mit einem einzigen Befehl.",
+  f10_t:"Android-App", f10_d:"Eine native Android-Version durchsucht alle sechs Seiten von Ihrem Smartphone, allein oder über Ihren eigenen PrintSearch-Server.",
   shots_title:"Screenshots", shots_sub:"Ein kurzer Blick auf die Oberfläche.",
   dl_title:"Download", dl_sub:"Wähle die passende Version für dein System.",
   dl_win:"Installer für Windows.", dl_win_btn:"Für Windows herunterladen",
   dl_deb:".deb-Paket für Debian und Ubuntu.", dl_deb_btn:".deb herunterladen",
   dl_dk:"PrintSearch in einem Container ausführen.", dl_dk_btn:"Befehle ansehen",
+  new_badge:"Neu",
+  dl_and:"Native App für Android 8.0+, mit Kotlin und Jetpack Compose.", dl_and_btn:"Android-App holen",
   dl_src_t:"🛠️ Aus dem Quellcode", dl_src:"Selbst mit Rust kompilieren.", dl_src_btn:"Repository öffnen",
   dk_intro:"Die Docker-Dateien liegen im Branch docker des Repositorys.",
   dk_up_t:"Starten", dk_up_n:"Öffne danach die Weboberfläche im Browser (Port siehe README im Branch <code>docker</code>).",
   dk_login_t:"Bei einer Seite anmelden", dk_manage_t:"Container verwalten",
   dk_branch_n:"Genaue Befehle und Optionen: <a href=\"https://github.com/Print-lab/PrintSearch/tree/docker\">Branch docker</a>.",
+  an_intro:"Der native Android-Begleiter von PrintSearch. Er durchsucht die sechs Seiten direkt vom Smartphone, mit derselben Oberfläche, denselben Farben (hell und dunkel) und Sprachen (Englisch, Französisch, Deutsch) wie die Desktop-App. Erfordert Android 8.0 oder neuer. Aktuell wird sie aus dem Quellcode gebaut oder über die APK auf der <a href=\"https://github.com/Print-lab/PrintSearch-android\">Repository</a>-Seite installiert.",
+  an_modes_t:"Zwei Suchmodi",
+  an_modes_n:"<strong>Auf diesem Telefon suchen</strong>: Die App fragt die Seiten selbst ab (Printables braucht nichts; Thingiverse, Cults und MyMiniFactory nutzen einen optionalen bzw. erforderlichen Schlüssel; MakerWorld und Thangs werden über eine WebView gelesen). <strong>Mit einem PrintSearch-Server verbinden</strong>: Die App nutzt Ihren Desktop- oder Docker-Server, auf dem Telefon sind keine Schlüssel nötig.",
+  an_server_t:"Eigenen PrintSearch-Server verwenden",
+  an_server_n:"Tragen Sie die Serveradresse (Port 8787) in den Einstellungen der App ein. Einfaches <code>http://</code> wird nur im lokalen Netzwerk akzeptiert; sonst ist <code>https://</code> nötig. <em>Verbindung testen</em> zeigt die Serverversion und welche Seiten dort einen Schlüssel haben.",
+  an_build_t:"App bauen",
+  an_build_n:"Benötigt Android Studio, JDK 17+ und das Android SDK Platform 37. API-Schlüssel werden mit dem Android Keystore verschlüsselt.",
   b1_t:"Aus dem Quellcode kompilieren", b1_n:"Benötigt Rust und Cargo.",
   b2_t:".deb-Paket erstellen",
   b3_t:"Windows-Installer", b3_n:"Den neuesten Installer findest du auf der <a href=\"https://github.com/Print-lab/PrintSearch/releases\">Releases-Seite</a>.",
@@ -448,7 +507,9 @@ de: {
   q5:"Wie aktualisiere ich es?", a5:"Führe <code>printsearch update</code> aus oder ziehe die Änderungen und kompiliere neu.",
   q6:"Wie nutze ich es mit Docker?", a6:"Nutze den Branch <code>docker</code> und <code>docker compose up -d --build</code>.",
   q7:"Brauche ich Konten oder Tokens?", a7:"Manche Seiten brauchen ein Token. Nutze den Befehl <code>login</code>.",
+  q8:"Wo melde ich einen Fehler?", a8:"Eröffne
   q8:"Wo melde ich einen Fehler?", a8:"Eröffne ein Issue im <a href=\"https://github.com/Print-lab/PrintSearch/issues\">GitHub-Repository</a>.",
+  q9:"Gibt es eine Android-Version?", a9:"Ja: <a href=\"https://github.com/Print-lab/PrintSearch-android\">PrintSearch für Android</a>. Sie kann allein suchen oder sich mit Ihrem PrintSearch-Server (Desktop oder Docker) verbinden. Likes und Sammlungen sind auf dem Telefon nicht verfügbar; sie bleiben auf dem Server.",
   warn:"PrintSearch ist ein unabhängiges Projekt und nicht mit den genannten Seiten verbunden.",
   foot:"PrintSearch · Open-Source-Projekt von Print-lab"
 }
