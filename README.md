@@ -16,9 +16,10 @@ A small Rust application with a local web interface and a command-line mode: sea
 - Search **Thingiverse, Printables, MakerWorld, Thangs, Cults and MyMiniFactory** in parallel; results are interleaved by site and appear as soon as each site answers (a slow site never delays the others).
 - Filters: **sites, price (free / paid), sort (relevance / likes / downloads), minimum likes, minimum downloads, results per site**. Changing a filter re-runs the search automatically.
 - **Load more results** pagination, with a short-lived cache so repeated searches are fast.
-- **Like** and **add to collection** from the result cards (see [feature support](#feature-support)).
+- **Favorites (★) and your own collections**, saved locally: star a model or file it in one or several collections from its card, then find everything again in **★ My library** (see [Favorites and collections](#favorites-and-collections)).
+- **Like** and **add to an online Thingiverse collection** from the result cards (see [feature support](#feature-support)).
 - **Search history** under the search bar (can be turned off) and a **language setting** (English by default; French and German available).
-- Local by default: the server listens on `127.0.0.1` and refuses requests that do not come from `localhost:8787` (protection against malicious web pages); your tokens never leave your computer. See [Access from another machine](#access-from-another-machine-optional) for an optional network setup.
+- Local only: the server listens on `127.0.0.1` and refuses requests that do not come from `localhost:8787` (protection against malicious web pages); your tokens never leave your computer.
 - **Runs in the background, without a terminal window:** a **tray icon** (Windows taskbar / Linux notification area) opens the interface, the console or quits the app.
 - A built-in **console** (⚙ Settings → Advanced settings) that accepts the same commands as the terminal, and a **`logs` command** to display or export the application log for bug reports.
 - **Update check** against this GitHub repository (Settings, command line, and a discreet notice at startup that you can turn off). Nothing is downloaded or installed automatically.
@@ -29,7 +30,7 @@ A small Rust application with a local web interface and a command-line mode: sea
 | What | Why |
 |---|---|
 | [Rust](https://rustup.rs) (stable) | to build from source |
-| A **Chromium-based browser**: Chrome, **Edge**, Brave, Vivaldi or Chromium | MakerWorld, Thangs, Cults and MyMiniFactory have no usable public API, so they are read with a headless browser. Thingiverse uses it as a fallback when you have no token. **Windows already ships with Edge**, so there is usually nothing to install. Firefox and Safari are not supported. You choose which one in ⚙ Settings. |
+| A **Chromium-based browser**: Chrome, **Edge**, Brave, Vivaldi or Chromium | MakerWorld and Thangs have no usable public API, so they are read with a headless browser. Thingiverse uses it as a fallback when you have no token. **Windows already ships with Edge**, so there is usually nothing to install. Firefox and Safari are not supported. You choose which one in ⚙ Settings. |
 | `rustfmt` (included in a normal `rustup` install) | needed to build the `headless_chrome` dependency; if you installed Rust with the *minimal* profile, run `rustup component add rustfmt` |
 | Windows only: *Visual Studio Build Tools* ("Desktop development with C++") | required by Rust on Windows |
 
@@ -57,49 +58,10 @@ sudo apt install ./target/debian/printsearch_*_amd64.deb
 
 A Chromium-based browser (Chromium, Chrome, Edge or Brave) is *recommended* by the package, so `apt` will offer to install one. After installation, "PrintSearch" appears in your application menu and `printsearch` is available in the terminal. Before distributing the package, fill in `maintainer` in `Cargo.toml`.
 
-### Headless Linux server (systemd)
-
-On a machine without a screen, run PrintSearch as a service. The tray icon is not needed there: start it with `serve --no-tray`.
-
-```bash
-sudo apt install git curl build-essential chromium      # Ubuntu: chromium-browser
-curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
-git clone https://github.com/Print-lab/PrintSearch.git && cd PrintSearch/printsearch
-cargo build --release
-```
-
-A systemd user unit (`~/.config/systemd/user/printsearch.service`):
-
-```ini
-[Unit]
-Description=PrintSearch
-
-[Service]
-ExecStart=%h/PrintSearch/printsearch/target/release/printsearch serve --no-tray
-Restart=on-failure
-# only for network access, see below:
-#Environment=PRINTSEARCH_BIND=192.168.1.20
-#Environment=PRINTSEARCH_ALLOWED_HOSTS=192.168.1.20
-
-[Install]
-WantedBy=default.target
-```
-
-```bash
-systemctl --user daemon-reload
-systemctl --user enable --now printsearch
-sudo loginctl enable-linger "$USER"      # keep it running after you log out
-```
-
-- The log is `~/.local/share/printsearch/logs/printsearch.log`; `printsearch logs` shows it.
-- The commands `printsearch status` and `printsearch quit` must run with the same environment (for example the same `PRINTSEARCH_BIND`) as the service.
-- Only one instance runs per user.
-- To reach the interface from another machine, see [Access from another machine](#access-from-another-machine-optional).
-
 ### Windows executable
 
 The `.exe` embeds the application icon. 
-Build on Windows with `cargo build --release`, then copy `target\release\printsearch.exe` anywhere. The app runs without a console window: use its tray icon or `printsearch quit` to stop it. Windows SmartScreen or the firewall may show a prompt on first launch (the server only listens locally, you can allow it).
+Build on Windows with `cargo build --release`, then copy `target\release\printsearch.exe` anywhere. A console window stays open while the app runs: closing it stops the server. Windows SmartScreen or the firewall may show a prompt on first launch (the server only listens locally, you can allow it).
 
 ### Cross-compiling the Windows `.exe` from Linux
 
@@ -148,9 +110,18 @@ Type a query, press Enter. Use the filter row under the search bar; the ⚙ butt
 - The menu language follows the interface language, applied at the next start.
 - To build without the tray (terminal-only program): `cargo build --release --no-default-features`.
 
+### Favorites and collections
+
+Every result card has a **☆ star** (click to keep the model in your favorites, click again to remove it) and a **📁 My collections** button that opens a small window to tick the collections the model belongs to, or to create a new one on the spot. The **★ button at the top right** (next to ⚙) opens **My library**: a tab for the favorites and one per collection, a filter box, and rename / delete for collections. *Export (JSON)* saves a copy of everything.
+
+- This is **local**: it is stored in `library.json` in the application's data folder (`~/.local/share/printsearch/` on Linux, `%LOCALAPPDATA%\printsearch\printsearch\data\` on Windows), not on the sites, so it works for all six sites and needs no account. It is different from *Like* and from the online Thingiverse collections.
+- Each saved model keeps the title, picture, price and counters seen when you saved it; they are not refreshed afterwards. *Open ↗* takes you to the site for the current state.
+- When the server listens on the network (`PRINTSEARCH_BIND`), the library stays reserved to the computer running PrintSearch.
+- From a terminal or the console: `printsearch favorites`, `printsearch collections`, `printsearch collections show <name>` (also `new`, `rename`, `delete`, `remove`, `export`). Adding models is done from the web interface.
+
 ### Console and commands
 
-**⚙ Settings → Advanced settings → Open the console** opens a terminal-like page inside the app. It runs **the same commands as the terminal**: type `help` to list them. `↑`/`↓` browse your history, `Tab` completes, `clear` clears the screen, `lang en|de|fr` changes the language. Commands containing a token are never kept in the history and are masked on screen and in the log.
+**⚙ Settings → Advanced settings → Open the console** opens a terminal-like page inside the app. It runs **the same commands as the terminal**: type `help` to list them. `↑`/`↓` browse your history, `Tab` completes, `clear` clears the screen, `lang en|fr` changes the language. Commands containing a token are never kept in the history and are masked on screen and in the log.
 
 ### Command line
 
@@ -164,6 +135,8 @@ printsearch login printables --token <TOKEN>
 printsearch like thingiverse 763622
 printsearch collect thingiverse <COLLECTION_ID> 763622
 
+printsearch favorites                              # your local favorites (★)
+printsearch collections show "Vases"               # models of one of your local collections
 printsearch update                                 # check GitHub for a newer version
 printsearch status                                 # version, browser, connections, log location
 printsearch logs                                   # last 50 log lines (-n 200, --level warn)
@@ -175,22 +148,6 @@ printsearch --version
 All of these also work in the in-app console. On **Windows** the program has no console window of its own: run from a terminal it attaches to it and prints its output, but the prompt may come back before the output (use `printsearch.exe ... | more`, or PowerShell, to wait for it).
 
 `-l/--limit` is the number of results *per site* and *per page*; `--page` starts at 1.
-
-### Access from another machine (optional)
-
-By default PrintSearch listens on `127.0.0.1` only. To use it from another computer (for example a headless server), set two environment variables **before starting it** (in the systemd unit with `Environment=` lines, in a shell with `export`):
-
-```bash
-export PRINTSEARCH_BIND=192.168.1.20            # address to listen on; 0.0.0.0 or :: = all interfaces
-export PRINTSEARCH_ALLOWED_HOSTS=192.168.1.20   # names/addresses browsers may use, comma-separated
-```
-
-- Write host names in lower case, without a port and without `http://`. Only plain `http` is supported.
-- With a wildcard bind (`0.0.0.0`, `::`) the printed address is `localhost`.
-- The connection is **plain HTTP without authentication**: anyone who can reach the port can search and use your connected accounts. Use it only on a network you trust, or behind a firewall / VPN.
-- PrintSearch refuses these actions for clients that are not on the PrintSearch computer itself: a custom browser path, `logs export` and `logs clear`, `quit`, and connecting Thingiverse with OAuth. To save the log from another machine, download it with the **Download logs** button of the interface.
-- A request counts as local if it comes from loopback or from an address of the same machine. That includes other users of that computer, an SSH tunnel and a reverse proxy on the same host: they are as trusted as the computer itself.
-- The Thingiverse OAuth redirect is fixed to `http://localhost:8787/callback`. With a bind to a LAN address the server has no listener on `localhost:8787`, so forward the port (`ssh -L 8787:<server-IP>:8787 <server>`) and open `http://localhost:8787` through the tunnel. Or use a Thingiverse App Token instead, which works from anywhere.
 
 ### Choosing the browser used for searches
 
@@ -254,13 +211,57 @@ These tokens **expire**: if Like starts failing, repeat the steps. Treat a token
 
 Search works without a connection (needs a Chromium-based browser). Like and collections are **not implemented** for MakerWorld yet; the field exists in Settings for the future and currently has no effect.
 
+### Cults
+
+Cults is protected by a bot check (Cloudflare) that blocks automated browsing, so PrintSearch uses its **official API**, which needs a free key. In your Cults account, create an API key (<https://cults3d.com/en/api/keys>), then enter your Cults **username** and the **key** in **⚙ Settings → Cults**. From the command line: `printsearch login cults3d --token <username>:<api_key>`. Search only (no Like or collections). Until a key is saved, Cults is skipped and a notice above the results says so.
+
+### MyMiniFactory
+
+MyMiniFactory blocks automated browsing and asks applications to use its **official API**, which needs a free API key: create an application in your MyMiniFactory account (<https://www.myminifactory.com/pages/for-developers>) and paste its key in **⚙ Settings → MyMiniFactory** (or `printsearch login myminifactory --token <api_key>`). Search only. **This integration could not be tested with a real key when it was written**: if you get an error, the message shown is the API's own answer; please report it in an issue so that it can be fixed.
+
 ### Where tokens are stored
 
 In a `config.json` inside the application's configuration folder (typically `~/.config/printsearch/` on Linux, `%APPDATA%\printsearch\printsearch\config\` on Windows, `~/Library/Application Support/` on macOS), with owner-only permissions on Unix. Uninstalling does not delete it. **Language and search history** are stored separately, in your browser (`localStorage` for `localhost:8787`).
 
+## Running on a server without a screen (Linux)
+
+PrintSearch can run on a headless Linux machine (a home server, a Raspberry Pi…) and be used from other computers of your network.
+
+1. Install the `.deb` (or copy the binary) and a Chromium-based browser (`sudo apt install chromium`): MakerWorld, Thangs and Thingiverse without a token need it.
+2. Run it without a tray icon: `printsearch serve --no-tray`.
+3. To reach it from other computers, tell it where to listen and which host names the clients use:
+
+   ```bash
+   PRINTSEARCH_BIND=0.0.0.0 PRINTSEARCH_ALLOWED_HOSTS=printsearch.lan,192.168.1.20 printsearch serve --no-tray
+   ```
+
+   Then open `http://printsearch.lan:8787` (or the IP address) from another computer. `PRINTSEARCH_BIND` is an IP address (default `127.0.0.1`: this computer only; the port is always 8787). `PRINTSEARCH_ALLOWED_HOSTS` lists, comma-separated, the host names and addresses typed in the clients' browsers; a request with any other `Host` or `Origin` is refused.
+
+**What other computers can do.** There is no authentication, so when the server listens beyond its own computer, **clients on other computers can only search**. Everything that acts on your accounts or administers the app stays reserved to the computer running PrintSearch: saving tokens, Like and collections, the browser choice, the console, the logs and *Quit*. Do that part on the server itself (`printsearch login …`, `printsearch browser …`) or through an SSH tunnel (`ssh -L 8787:localhost:8787 server`, then open `http://localhost:8787`: through the tunnel you count as local and have everything). Do **not** put a reverse proxy running on the same machine in front of PrintSearch without authentication: its requests would look local. Only expose it on a network you trust, and never forward port 8787 to the Internet. The Thingiverse OAuth login only works on the server itself (its return address is `localhost`): use an App Token there.
+
+A minimal systemd service (`/etc/systemd/system/printsearch.service`):
+
+```ini
+[Unit]
+Description=PrintSearch
+After=network-online.target
+
+[Service]
+User=printsearch
+ExecStart=/usr/bin/printsearch serve --no-tray
+Environment=PRINTSEARCH_BIND=0.0.0.0
+Environment=PRINTSEARCH_ALLOWED_HOSTS=printsearch.lan,192.168.1.20
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Create the user first (`sudo useradd -m printsearch`), then `sudo systemctl enable --now printsearch`. The log is in that user's `~/.local/share/printsearch/logs/` (`sudo -u printsearch printsearch logs`).
+
 ## Logs and bug reports
 
-PrintSearch keeps a log of what it does (searches, errors, browser start-up, updates). It **never contains your tokens**, but it also holds your search terms, file paths and the sites you connected, and stays on your computer. Location: `~/.local/share/printsearch/logs/` on Linux, `%LOCALAPPDATA%\printsearch\printsearch\data\logs\` on Windows (`printsearch logs path` prints it). It is limited to about 2 MB (one rotation).
+PrintSearch keeps a log of what it does (searches, errors, browser start-up, updates). It **never contains your tokens**, but it does contain your search terms and stays on your computer. Location: `~/.local/share/printsearch/logs/` on Linux, `%LOCALAPPDATA%\printsearch\printsearch\data\logs\` on Windows (`printsearch logs path` prints it). It is limited to about 2 MB (one rotation).
 
 ```bash
 printsearch logs                  # last 50 lines
@@ -276,14 +277,14 @@ In the app, ⚙ Settings → Advanced settings → **Download logs** (or the but
 
 | | Thingiverse | Printables | MakerWorld | Thangs | Cults | MyMiniFactory |
 |---|---|---|---|---|---|---|
-| Search without login | ✅ via a browser (slower, limited data) | ✅ | ✅ via a browser (limited data) | ✅ via a browser (limited data) | ✅ via a browser (limited data) | ✅ via a browser (limited data) |
-| Search with token | ✅ official API (fast, full data) | n/a | n/a | n/a | n/a | n/a |
-| Author / likes / downloads | ✅ with token | ✅ | ❌ | ❌ | ❌ | ❌ |
-| Price filter | ✅ always free | ⚠️ best effort | ❌ unknown | ❌ unknown | ❌ unknown | ❌ unknown |
+| Search without login | ✅ via a browser (slower, limited data) | ✅ | ✅ via a browser (limited data) | ✅ via a browser (limited data) | ❌ free API key needed | ❌ free API key needed |
+| Search with token | ✅ official API (fast, full data) | n/a | n/a | n/a | ✅ official API (username + API key) | ⚠️ official API (API key), untested |
+| Author / likes / downloads | ✅ with token | ✅ | ❌ | ❌ | ✅ | ⚠️ best effort |
+| Price filter | ✅ always free | ⚠️ best effort | ❌ unknown | ❌ unknown | ✅ | ❌ unknown |
 | Like | ⚠️ with token, experimental | ⚠️ with token, experimental | ❌ | ❌ | ❌ | ❌ |
 | Add to collection | ⚠️ with token, experimental | ❌ | ❌ | ❌ | ❌ | ❌ |
 
-**Thangs, Cults and MyMiniFactory** are searched without an account: PrintSearch reads their results page with the background browser and shows the title, picture and link of each model. There is nothing to connect for them (they do not appear in the connection list of the Settings), and their cards only have the *Open* link.
+**Thangs** is searched without an account: PrintSearch reads its results page with the background browser and shows the title, picture and link of each model; its cards only have the *Open* link. **Cults** and **MyMiniFactory** block automated browsing and ask applications to use their official APIs, so they are searched **only once you add a free API key** in Settings (see *Connecting your accounts*); until then they are skipped and a notice explains why. Like and collections are not available for these three sites.
 
 ⚠️ *Experimental*: Printables and MakerWorld endpoints are **not official**, and the Thingiverse like/collection routes were written from the public API description without being verified against a live account. They may need adjusting. Pull requests welcome.
 
@@ -298,14 +299,16 @@ When a value is unknown (for example likes on MakerWorld), the "min likes / min 
 - **Printables returns a GraphQL error or nothing**: the unofficial API may have changed; open an issue with the message.
 - **Like fails**: your token may have expired or the route may have changed (see *Feature support*).
 - **Nothing visible when launching**: PrintSearch runs in the background; look for the tray icon, or open <http://localhost:8787>. If the port is already used by another program, `printsearch logs` explains it.
+- **Cults / MyMiniFactory are not searched**: they need a free API key (⚙ Settings). A notice above the results says so. If Cults answers *refused the credentials*, check your username and API key (the key is not your password).
 - **No tray icon on GNOME**: install the *AppIndicator* extension (see *Tray icon*). Until then use the web interface and `printsearch quit`.
 - **Port 8787 in use** by another program: the port is fixed (the Thingiverse OAuth redirect depends on it). Close that program. (Launching PrintSearch twice is fine: the second launch simply opens the first.)
 - **"GitHub rate limit reached"** (update check): GitHub limits anonymous API calls per IP address. The app then falls back to reading the public releases page; if both fail, try again later.
 - **"invalid peer certificate" / TLS errors** behind a company proxy or an antivirus that inspects HTTPS: the app uses your system's certificate store, so install your organization's root certificate there.
+- **Error messages** coming from the server (red banner) are in English; the interface itself is translated into English, French and German.
 
 ## Limitations & legal notes
 
-- MakerWorld, Thangs, Cults, MyMiniFactory and Printables are accessed through **unofficial** means (a headless browser reading their pages, and an undocumented GraphQL endpoint for Printables). The search addresses and the shape of the links of Thangs, Cults and MyMiniFactory could not be checked against a live session when they were added. These can change or be blocked at any time, and their terms of service may restrict automated access. Use PrintSearch for **personal use, at a reasonable request rate**, and check each site's terms. You are responsible for how you use it.
+- MakerWorld, Thangs and Printables are accessed through **unofficial** means (a headless browser reading their pages, and an undocumented GraphQL endpoint for Printables). Cults and MyMiniFactory are accessed through their **official APIs**, with your own key. The search address and link shape of Thangs, and the MyMiniFactory API fields, could not be checked against a live session when they were added. These can change or be blocked at any time, and their terms of service may restrict automated access. Use PrintSearch for **personal use, at a reasonable request rate**, and check each site's terms. You are responsible for how you use it.
 - No affiliation with, or endorsement by, Thingiverse (MakerBot/UltiMaker), Printables (Prusa Research) or MakerWorld (Bambu Lab). Trademarks and logos are the property of their owners.
 - Results, thumbnails and models belong to their authors; always respect each model's license.
 
@@ -322,6 +325,7 @@ src/search.rs          multi-site search, merging, filters, sorting
 src/browser.rs         headless browser reader (detection, single shared instance, cache)
 src/providers/         one file per site (Thingiverse, Printables, MakerWorld) + web.rs (Thangs, Cults, MyMiniFactory)
 src/config.rs          token storage
+src/library.rs         local favorites and collections (library.json)
 web/index.html         the whole front-end (embedded in the binary)
 web/icons/             site icons (replace to change them, then rebuild)
 packaging/             .desktop launcher and icon for the .deb
@@ -332,6 +336,8 @@ Adding a site means adding a file implementing the `Provider` trait in `src/prov
 ## Changelog
 
 See [CHANGELOG.md](CHANGELOG.md).
+
+**Credits:** the German translation, the idea of the `PRINTSEARCH_BIND` / `PRINTSEARCH_ALLOWED_HOSTS` settings, the headless-server documentation and the English comments and messages come from a contribution by [@Leviathan09](https://github.com/Leviathan09) ([#1](https://github.com/Print-lab/PrintSearch/issues/1), [#2](https://github.com/Print-lab/PrintSearch/pull/2)), adapted to this version.
 
 ## Contributing
 
