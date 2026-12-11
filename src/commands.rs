@@ -3,7 +3,8 @@
 //!  - in the console built into the web interface ("Console" page).
 use crate::config::Config;
 use crate::log::{self, log_info, Level};
-use crate::providers::{provider, Site};
+use crate::library::{self, Library};
+use crate::providers::{provider, valid_id, Model, Site};
 use crate::search::{search_all, Filters, PriceFilter, Sort};
 use crate::{browser, update};
 use anyhow::{bail, Context, Result};
@@ -63,13 +64,13 @@ pub enum Cmd {
     Update,
     /// List compatible browsers, or choose one: `browser auto|chrome|edge|brave|vivaldi|chromium|<path>`
     Browser { choice: Option<String> },
-    /// Like a model
+    /// Like a model on its site (your local favourites, the ★ of the web interface: `favorites`)
     Like {
         #[arg(value_enum)]
         site: Site,
         id: String,
     },
-    /// Add a model to a collection
+    /// Add a model to one of your online Thingiverse collections (your local collections: `collections`)
     Collect {
         #[arg(value_enum)]
         site: Site,
@@ -87,10 +88,51 @@ pub enum Cmd {
         #[arg(long, value_enum, default_value_t = Level::Info)]
         level: Level,
     },
+    /// List your local favourites (the ★ in the web interface), or remove one: `favorites`, `favorites remove <site> <id>`
+    Favorites {
+        #[command(subcommand)]
+        action: Option<FavAction>,
+    },
+    /// Manage your local collections: `collections`, `collections show <name>`, `new`, `rename`, `delete`, `remove`, `export`
+    Collections {
+        #[command(subcommand)]
+        action: Option<ColAction>,
+    },
     /// Show the version, browser, connections and log location
     Status,
     /// Close the running PrintSearch
     Quit,
+}
+
+#[derive(Subcommand)]
+pub enum FavAction {
+    /// Remove a model from the favourites
+    Remove {
+        #[arg(value_enum)]
+        site: Site,
+        id: String,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum ColAction {
+    /// List the models of a collection (name or identifier)
+    Show { name: String },
+    /// Create an empty collection (models are added from the web interface, with the 📁 button)
+    New { name: String },
+    /// Rename a collection
+    Rename { name: String, new_name: String },
+    /// Delete a collection (the models stay in the favourites if they are starred)
+    Delete { name: String },
+    /// Remove a model from a collection
+    Remove {
+        name: String,
+        #[arg(value_enum)]
+        site: Site,
+        id: String,
+    },
+    /// Write the whole library (favourites and collections) to a JSON file (default: your Downloads folder)
+    Export { path: Option<String> },
 }
 
 #[derive(Subcommand)]
@@ -117,6 +159,17 @@ fn price_text(p: Option<f64>) -> String {
         Some(_) => "free".into(),
         None => "?".into(),
     }
+}
+
+fn model_line(m: &Model) -> String {
+    format!("[{:<11}] {}  - {}\n              {}  (id: {})", m.site.key(), m.title, m.author, m.url, m.id)
+}
+
+fn show_models(out: &mut String, lib: &Library, keys: &[String]) -> Result<()> {
+    for m in keys.iter().filter_map(|k| lib.models.get(k)) {
+        writeln!(out, "{}", model_line(m))?;
+    }
+    Ok(())
 }
 
 pub async fn execute(cmd: Cmd, ctx: &Ctx, out: &mut String) -> Result<()> {
@@ -218,6 +271,9 @@ pub async fn execute(cmd: Cmd, ctx: &Ctx, out: &mut String) -> Result<()> {
             if !site.can_like() {
                 bail!("Like is not available for {}", site.key());
             }
+            if !valid_id(&id) {
+                bail!("invalid model id");
+            }
             let t = ctx.cfg.lock().await.token_for(site).context("not connected: run `login` first")?;
             provider(site).like(&id, &t).await?;
             log_info!("liked {} {id}", site.key());
@@ -227,11 +283,89 @@ pub async fn execute(cmd: Cmd, ctx: &Ctx, out: &mut String) -> Result<()> {
             if !site.can_collect() {
                 bail!("Collections are not available for {}", site.key());
             }
+            if !valid_id(&id) || !valid_id(&collection) {
+                bail!("invalid id");
+            }
             let t = ctx.cfg.lock().await.token_for(site).context("not connected: run `login` first")?;
             provider(site).add_to_collection(&collection, &id, &t).await?;
             log_info!("added {} {id} to collection {collection}", site.key());
             writeln!(out, "Model {id} added to collection {collection}.")?;
         }
+        Cmd::Favorites { action } => match action {
+            None => {
+                let lib = library::load()?;
+                show_models(out, &lib, &lib.favorites)?;
+                writeln!(out, "{} favourite(s)", lib.favorites.len())?;
+            }
+            Some(FavAction::Remove { site, id }) => {
+                let key = library::key_of(site, &id);
+                let was = library::update(|l| {
+                    let was = l.is_favorite(&key);
+                    l.remove_favorite(&key);
+                    Ok(was)
+                })?;
+                if was {
+                    log_info!("library: un-starred {key}");
+                    writeln!(out, "Removed from the favourites.")?;
+                } else {
+                    writeln!(out, "This model is not in the favourites.")?;
+                }
+            }
+        },
+        Cmd::Collections { action } => match action {
+            None => {
+                let lib = library::load()?;
+                for c in &lib.collections {
+                    writeln!(out, "{:<30} {} model(s)  (id: {})", c.name, c.items.len(), c.id)?;
+                }
+                writeln!(out, "{} collection(s)", lib.collections.len())?;
+            }
+            Some(ColAction::Show { name }) => {
+                let lib = library::load()?;
+                let c = lib.find_collection(&name)?;
+                show_models(out, &lib, &c.items)?;
+                writeln!(out, "{}: {} model(s)", c.name, c.items.len())?;
+            }
+            Some(ColAction::New { name }) => {
+                let id = library::update(|l| l.create_collection(&name))?;
+                log_info!("library: collection {id} created");
+                writeln!(out, "Collection created (id: {id}).")?;
+            }
+            Some(ColAction::Rename { name, new_name }) => {
+                library::update(|l| {
+                    let id = l.find_collection(&name)?.id.clone();
+                    l.rename_collection(&id, &new_name)
+                })?;
+                writeln!(out, "Renamed.")?;
+            }
+            Some(ColAction::Delete { name }) => {
+                library::update(|l| {
+                    let id = l.find_collection(&name)?.id.clone();
+                    l.delete_collection(&id)
+                })?;
+                log_info!("library: collection deleted");
+                writeln!(out, "Collection deleted.")?;
+            }
+            Some(ColAction::Remove { name, site, id }) => {
+                let key = library::key_of(site, &id);
+                library::update(|l| {
+                    let cid = l.find_collection(&name)?.id.clone();
+                    l.remove_from_collection(&cid, &key)
+                })?;
+                writeln!(out, "Removed from the collection.")?;
+            }
+            Some(ColAction::Export { path }) => {
+                let lib = library::load()?;
+                let file = format!("printsearch-library-{}.json", log::stamp_for_filename());
+                let dest = match path.map(PathBuf::from) {
+                    Some(p) if p.is_dir() => p.join(file),
+                    Some(p) => p,
+                    None => directories::UserDirs::new().and_then(|d| d.download_dir().map(|d| d.to_path_buf())).unwrap_or_else(|| PathBuf::from(".")).join(file),
+                };
+                std::fs::write(&dest, serde_json::to_string_pretty(&lib)?).with_context(|| format!("could not write {}", dest.display()))?;
+                writeln!(out, "Library exported to {}", dest.display())?;
+            }
+        },
         Cmd::Logs { action, lines, level } => match action {
             None => {
                 let v = log::tail(lines, level);
@@ -296,8 +430,9 @@ pub async fn system_info(ctx: &Ctx) -> String {
         Some(f) => format!("{} ({})", f.name, f.path),
         None => "none found".into(),
     };
+    let library = library::load().map_or("unreadable".to_string(), |l| format!("{} favourite(s), {} collection(s)", l.favorites.len(), l.collections.len()));
     format!(
-        "PrintSearch {}\nPlatform: {} {}\nBrowser choice: {} | in use: {}\nConnected sites: {}\nInterface language: {}\nLog file: {}",
+        "PrintSearch {}\nLibrary: {library}\nPlatform: {} {}\nBrowser choice: {} | in use: {}\nConnected sites: {}\nInterface language: {}\nLog file: {}",
         update::current(),
         std::env::consts::OS,
         std::env::consts::ARCH,

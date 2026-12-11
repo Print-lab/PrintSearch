@@ -160,9 +160,44 @@ body.view-console .consoleview{display:block;animation:rise .5s var(--ease)}
 @keyframes pop{0%{transform:scale(1)}40%{transform:scale(1.5)}100%{transform:scale(1)}}
 @keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* ---------- Local library: ★ favorites and collections ---------- */
+.star{position:absolute;top:8px;right:8px;z-index:2;width:34px;height:34px;padding:0;border-radius:50%;font-size:19px;line-height:1;
+  background:rgba(20,23,26,.55);border:1px solid rgba(255,255,255,.35);color:#fff;display:flex;align-items:center;justify-content:center}
+.star.on{color:#ffc933;border-color:#ffc933;background:rgba(20,23,26,.75)}
+.star.on .st{display:inline-block;animation:pop .45s var(--ease)}
+button.libadd.has{border-color:var(--accent);color:var(--accent)}
+body.nolib .star,body.nolib .libadd,body.nolib .libbtn{display:none}
+.libbtn{right:64px}
+.libbtn:hover:not(:disabled){transform:scale(1.12)}
+.libview{display:none}
+body.view-library #library{display:block;animation:rise .5s var(--ease)}
+body.view-library .gear,body.view-library .stage,body.view-library main{display:none}
+.lib-inner{max-width:1240px;margin:0 auto}
+.libhead{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+.libhead h2{margin:18px 0 6px}
+.libhead input[type=text]{padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--text);font-size:14px;min-width:220px;outline:none}
+.libtabs{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}
+.libtab{display:inline-flex;gap:8px;align-items:center;border-radius:99px;padding:6px 14px;max-width:100%}
+.libtab .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:260px}
+.libtab.active{background:var(--accent);border-color:var(--accent);color:#fff}
+.libtab .n{opacity:.75;font-size:12px}
+.libbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 14px}
+.libbar .cname{font-size:18px;font-weight:600;margin-right:auto;overflow-wrap:anywhere}
+.modal{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px;animation:fade .2s}
+.modal[hidden]{display:none}
+.modalbox{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;width:min(440px,100%);max-height:85vh;overflow:auto;box-shadow:0 20px 50px rgba(0,0,0,.35);animation:rise .3s var(--ease)}
+.modalhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.modalmodel{color:var(--muted);font-size:13px;margin-bottom:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.collist{display:flex;flex-direction:column;gap:2px;margin:6px 0 12px;max-height:40vh;overflow:auto}
+.colrow{display:flex;align-items:center;gap:10px;padding:8px 6px;border-radius:8px;cursor:pointer}
+.colrow:hover{background:var(--bg)}
+.colrow .cn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.colrow .cc{color:var(--muted);font-size:12px}
 </style>
 </head>
 <body class="hero">
+<button id="libBtn" class="gear libbtn" type="button" data-i18n-title="library">★</button>
 <button id="gear" class="gear" type="button" data-i18n-title="settings">⚙</button>
 <header class="stage">
   <div class="stage-inner">
@@ -271,6 +306,29 @@ body.view-console .consoleview{display:block;animation:rise .5s var(--ease)}
     <div class="termin"><span class="prompt">›</span><input id="termIn" type="text" autocomplete="off" spellcheck="false" autocapitalize="off" data-i18n-placeholder="consolePlaceholder"></div>
   </div>
 </section>
+<section id="library" class="settings libview">
+  <div class="lib-inner">
+    <button type="button" class="backbtn" data-i18n="back"></button>
+    <div class="libhead">
+      <h2 data-i18n="libraryTitle"></h2>
+      <div class="srow"><input type="text" id="libFilter" data-i18n-placeholder="libFilter" autocomplete="off" spellcheck="false"> <a id="libExport" class="btnlink" href="/api/library/export" download data-i18n="libExport"></a></div>
+    </div>
+    <p class="hint" data-i18n="libHint"></p>
+    <div class="libtabs" id="libTabs"></div>
+    <div class="libbar" id="libBar"></div>
+    <p class="meta" id="libEmpty" hidden></p>
+    <div class="grid" id="libGrid"></div>
+    <div id="libMore" style="text-align:center;margin:18px 0"></div>
+  </div>
+</section>
+<div id="colModal" class="modal" hidden>
+  <div class="modalbox" role="dialog" aria-modal="true" aria-labelledby="colModalTitle">
+    <div class="modalhead"><strong id="colModalTitle"></strong><button type="button" class="hx" id="colClose" data-i18n-title="close">✕</button></div>
+    <div class="modalmodel" id="colModel"></div>
+    <div id="colList" class="collist"></div>
+    <div class="srow"><input type="text" id="colNew" maxlength="60" data-i18n-placeholder="newCollectionPh" autocomplete="off"><button type="button" class="primary" id="colCreate" data-i18n="create"></button></div>
+  </div>
+</div>
 <div id="closed" class="closed" hidden>
   <h2 data-i18n="closedTitle" style="margin:0"></h2>
   <p class="meta" data-i18n="closedHint"></p>
@@ -357,11 +415,40 @@ const I18N = {
     hint_makerworld:"Search works without a connection (needs a Chromium-based browser: Chrome, Edge, Brave…). Like and collections are not available for MakerWorld yet: the token is kept for later and has no effect for now.",
     like:"Like",
     liked:"Liked",
-    collection:"＋ Collection",
+    collection:"＋ Thingiverse collection",
     open:"Open ↗",
     paidP:"💰 Paid ({p})",
     toastLiked:"Liked ✓",
     toastAdded:"Added ✓",
+    library:"My library",
+    libraryTitle:"My library",
+    favorites:"Favorites",
+    fav:"Add to favorites",
+    unfav:"Remove from favorites",
+    toastFav:"Added to favorites ★",
+    toastUnfav:"Removed from favorites",
+    myCollections:"My collections",
+    addToCollection:"Add to my collections",
+    noCollections:"You have no collection yet. Create one below.",
+    newCollectionPh:"New collection name…",
+    create:"Create",
+    newCollection:"New collection",
+    promptNewCollection:"Name of the new collection:",
+    promptRename:"New name:",
+    rename:"Rename",
+    deleteCollection:"Delete",
+    confirmDeleteCollection:"Delete the collection “{name}”? The models are not deleted from the sites.",
+    toastCreated:"Collection created ✓",
+    toastRenamed:"Renamed ✓",
+    toastDeleted:"Collection deleted",
+    removeFromCollection:"Remove from this collection",
+    emptyFavorites:"No favorites yet. Click the ☆ on a model to keep it here.",
+    emptyCollection:"This collection is empty. Use “📁 My collections” on a model to add it.",
+    libFilter:"Filter by title or author…",
+    libNoMatch:"No model matches this filter.",
+    libExport:"Export (JSON)",
+    close:"Close",
+    libHint:"Favorites and collections are saved on this computer by PrintSearch, not on the sites. They keep the information seen at the time you saved the model (price and likes may have changed).",
     promptCollection:"Collection ID:",
     loadingSites:"Searching… {done}/{total} sites done ({n} results so far)",
     browserTitle:"Browser used for searches",
@@ -463,11 +550,40 @@ const I18N = {
     hint_makerworld:"La recherche fonctionne sans connexion (navigateur basé sur Chromium requis : Chrome, Edge, Brave…). Like et collections ne sont pas encore disponibles pour MakerWorld : le jeton est conservé pour plus tard, sans effet pour l'instant.",
     like:"Like",
     liked:"Liké",
-    collection:"＋ Collection",
+    collection:"＋ Collection Thingiverse",
     open:"Ouvrir ↗",
     paidP:"💰 Payant ({p})",
     toastLiked:"Liké ✓",
     toastAdded:"Ajouté ✓",
+    library:"Ma bibliothèque",
+    libraryTitle:"Ma bibliothèque",
+    favorites:"Favoris",
+    fav:"Ajouter aux favoris",
+    unfav:"Retirer des favoris",
+    toastFav:"Ajouté aux favoris ★",
+    toastUnfav:"Retiré des favoris",
+    myCollections:"Mes collections",
+    addToCollection:"Ajouter à mes collections",
+    noCollections:"Vous n'avez pas encore de collection. Créez-en une ci-dessous.",
+    newCollectionPh:"Nom de la nouvelle collection…",
+    create:"Créer",
+    newCollection:"Nouvelle collection",
+    promptNewCollection:"Nom de la nouvelle collection :",
+    promptRename:"Nouveau nom :",
+    rename:"Renommer",
+    deleteCollection:"Supprimer",
+    confirmDeleteCollection:"Supprimer la collection « {name} » ? Les modèles ne sont pas supprimés des sites.",
+    toastCreated:"Collection créée ✓",
+    toastRenamed:"Renommée ✓",
+    toastDeleted:"Collection supprimée",
+    removeFromCollection:"Retirer de cette collection",
+    emptyFavorites:"Aucun favori pour l'instant. Cliquez sur le ☆ d'un modèle pour le garder ici.",
+    emptyCollection:"Cette collection est vide. Utilisez « 📁 Mes collections » sur un modèle pour l'y ajouter.",
+    libFilter:"Filtrer par titre ou auteur…",
+    libNoMatch:"Aucun modèle ne correspond à ce filtre.",
+    libExport:"Exporter (JSON)",
+    close:"Fermer",
+    libHint:"Les favoris et les collections sont enregistrés sur cet ordinateur par PrintSearch, pas sur les sites. Ils gardent les informations vues au moment de l'enregistrement (prix et likes ont pu changer).",
     promptCollection:"ID de la collection :",
     loadingSites:"Recherche… {done}/{total} sites terminés ({n} résultats pour l'instant)",
     browserTitle:"Navigateur utilisé pour les recherches",
@@ -571,11 +687,40 @@ const I18N = {
     hint_myminifactory:"MyMiniFactory blockiert automatisiertes Browsen und bittet Apps, die offizielle API zu nutzen; dafür wird ein kostenloser API-Schlüssel benötigt: Erstelle in deinem MyMiniFactory-Konto einen für eine Anwendung (myminifactory.com/pages/for-developers) und füge ihn hier ein. Diese Anbindung konnte beim Schreiben nicht mit einem echten Schlüssel getestet werden: Bei einem Fehler melde bitte die Meldung. Nur Suche.",
     like:"Like",
     liked:"Geliked",
-    collection:"＋ Sammlung",
+    collection:"＋ Thingiverse-Sammlung",
     open:"Öffnen ↗",
     paidP:"💰 Kostenpflichtig ({p})",
     toastLiked:"Geliked ✓",
     toastAdded:"Hinzugefügt ✓",
+    library:"Meine Bibliothek",
+    libraryTitle:"Meine Bibliothek",
+    favorites:"Favoriten",
+    fav:"Zu Favoriten hinzufügen",
+    unfav:"Aus Favoriten entfernen",
+    toastFav:"Zu Favoriten hinzugefügt ★",
+    toastUnfav:"Aus Favoriten entfernt",
+    myCollections:"Meine Sammlungen",
+    addToCollection:"Zu meinen Sammlungen hinzufügen",
+    noCollections:"Du hast noch keine Sammlung. Erstelle unten eine.",
+    newCollectionPh:"Name der neuen Sammlung…",
+    create:"Erstellen",
+    newCollection:"Neue Sammlung",
+    promptNewCollection:"Name der neuen Sammlung:",
+    promptRename:"Neuer Name:",
+    rename:"Umbenennen",
+    deleteCollection:"Löschen",
+    confirmDeleteCollection:"Sammlung „{name}“ löschen? Die Modelle werden auf den Seiten nicht gelöscht.",
+    toastCreated:"Sammlung erstellt ✓",
+    toastRenamed:"Umbenannt ✓",
+    toastDeleted:"Sammlung gelöscht",
+    removeFromCollection:"Aus dieser Sammlung entfernen",
+    emptyFavorites:"Noch keine Favoriten. Klicke auf das ☆ eines Modells, um es hier zu behalten.",
+    emptyCollection:"Diese Sammlung ist leer. Füge Modelle mit „📁 Meine Sammlungen“ hinzu.",
+    libFilter:"Nach Titel oder Autor filtern…",
+    libNoMatch:"Kein Modell passt zu diesem Filter.",
+    libExport:"Exportieren (JSON)",
+    close:"Schließen",
+    libHint:"Favoriten und Sammlungen werden von PrintSearch auf diesem Computer gespeichert, nicht auf den Seiten. Sie behalten die Angaben vom Zeitpunkt des Speicherns (Preis und Likes können sich geändert haben).",
     promptCollection:"Sammlungs-ID:",
     loadingSites:"Suche läuft… {done}/{total} Websites fertig ({n} Ergebnisse bisher)",
     browserTitle:"Browser für die Suche",
@@ -658,6 +803,8 @@ function applyLang(){
   setStatus(statusKey, statusVars);
   if(shown.length && !document.querySelector('.skel')){ nodeCache.clear(); renderGrid(0); }
   if(document.body.classList.contains('view-settings')) renderSettings();
+  if(document.body.classList.contains('view-library')) renderLibrary();
+  refreshLibUi();
   renderHist();
   renderUpdateInfo(); renderBanner();
 }
@@ -793,6 +940,9 @@ async function renderSettings(){
 
 function applyView(){
   const h = location.hash;
+  const inLibrary = h === '#bibliotheque';
+  document.body.classList.toggle('view-library', inLibrary);
+  if(inLibrary){ $('#libFilter').value = libFilter; loadLibrary().then(renderLibrary); }
   const inSettings = h === '#parametres', inAdvanced = h === '#parametres-avances', inConsole = h === '#console';
   document.body.classList.toggle('view-settings', inSettings);
   document.body.classList.toggle('view-advanced', inAdvanced);
@@ -819,7 +969,7 @@ $('#quitApp').addEventListener('click', () => { if(confirm(tr('quitConfirm'))) q
 
 // ---------- Console: the same commands as the terminal ("printsearch <command>") ----------
 const term = { hist: [], idx: 0, busy: false, started: false };
-const TERM_CMDS = ['help','search','login','update','browser','like','collect','logs','status','quit','clear','lang','serve'];
+const TERM_CMDS = ['help','search','login','update','browser','like','collect','logs','favorites','collections','status','quit','clear','lang','serve'];
 function termPrint(text, cls){
   const d = el('div', {class: 'tline ' + (cls || '')}); d.textContent = text;   // plain text: never HTML
   const box = $('#termOut'); box.append(d); box.scrollTop = box.scrollHeight;
@@ -869,7 +1019,123 @@ $('#termIn').addEventListener('keydown', e => {
   }
 });
 
-function card(m, i){
+// ---------- Local library: ★ favorites and collections (saved by the application on this computer) ----------
+const modelKey = m => m.site + ':' + m.id;
+let lib = {models:{}, favorites:[], collections:[]}, libOk = true, libTab = 'fav', libFilter = '', colModel = null;
+let favSet = new Set(), colCount = new Map(), libLimit = 60, libQueue = Promise.resolve();
+const isFav = k => favSet.has(k);
+const colsOf = k => colCount.get(k) || 0;
+// Lookup tables rebuilt after every change, so that painting hundreds of cards stays cheap.
+function indexLib(){
+  favSet = new Set(lib.favorites); colCount = new Map();
+  for(const c of lib.collections) for(const k of c.items) colCount.set(k, (colCount.get(k) || 0) + 1);
+}
+const libAddLabel = k => '📁 ' + tr('myCollections') + (colsOf(k) ? ` (${colsOf(k)})` : '');
+
+function paintStar(b){
+  const on = isFav(b.dataset.key), label = tr(on ? 'unfav' : 'fav');
+  b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); b.title = label; b.setAttribute('aria-label', label);
+  b.firstChild.textContent = on ? '★' : '☆';
+}
+function paintLibAdd(b){ b.textContent = libAddLabel(b.dataset.key); b.classList.toggle('has', colsOf(b.dataset.key) > 0); }
+function refreshLibUi(){
+  document.querySelectorAll('.star').forEach(paintStar);
+  document.querySelectorAll('.libadd').forEach(paintLibAdd);
+}
+function pruneModels(){
+  const used = new Set([...lib.favorites, ...lib.collections.flatMap(c => c.items)]);
+  for(const k of Object.keys(lib.models)) if(!used.has(k)) delete lib.models[k];
+}
+// The server answers with the new lists of keys; the interface keeps the models it already knows.
+function applyLib(next, saved){
+  lib.favorites = next.favorites || []; lib.collections = next.collections || [];
+  if(saved) lib.models[modelKey(saved)] = saved;
+  pruneModels(); indexLib(); refreshLibUi();
+  if(document.body.classList.contains('view-library')) renderLibrary();
+  if(!$('#colModal').hidden) renderColModal();
+}
+async function loadLibrary(){
+  try{ const d = await api('/api/library'); lib = {models: d.models || {}, favorites: d.favorites || [], collections: d.collections || []}; libOk = true; indexLib(); }
+  catch(e){ libOk = false; }                    // e.g. a computer on the network: the library stays on the host
+  document.body.classList.toggle('nolib', !libOk);
+  refreshLibUi();
+  return libOk;
+}
+// One change at a time, in the order of the clicks: two quick clicks cannot be applied out of order.
+function libAction(body, saved){
+  const run = async () => applyLib(await post('/api/library', body), saved);
+  const p = libQueue.then(run);
+  libQueue = p.catch(() => {});
+  return p;
+}
+
+function openColModal(m){ colModel = m; $('#colNew').value = ''; renderColModal(); $('#colModal').hidden = false; $('#colNew').focus(); }
+function closeColModal(){ $('#colModal').hidden = true; colModel = null; }
+function renderColModal(){
+  if(!colModel) return;
+  $('#colModalTitle').textContent = tr('addToCollection');
+  $('#colModel').textContent = colModel.title;
+  const key = modelKey(colModel), box = $('#colList');
+  if(!lib.collections.length){ box.replaceChildren(el('p',{class:'hint'}, tr('noCollections'))); return; }
+  box.replaceChildren(...lib.collections.map(c => {
+    const cb = el('input',{type:'checkbox'}); cb.checked = c.items.includes(key);
+    cb.addEventListener('change', async () => {
+      const want = cb.checked; cb.disabled = true;
+      try{ await libAction(want ? {action:'collect', id:c.id, model:colModel} : {action:'uncollect', id:c.id, key}, want ? colModel : null); }
+      catch(e){ cb.checked = !want; cb.disabled = false; toast(e.message); }
+    });
+    return el('label',{class:'colrow'}, cb, el('span',{class:'cn'}, c.name), el('span',{class:'cc'}, String(c.items.length)));
+  }));
+}
+async function createFromModal(){
+  const name = $('#colNew').value.trim(); if(!name){ $('#colNew').focus(); return; }
+  try{ await libAction({action:'create_collection', name, model: colModel}, colModel); $('#colNew').value = ''; toast(tr('toastCreated')); }
+  catch(e){ toast(e.message); }
+}
+$('#colCreate').addEventListener('click', createFromModal);
+$('#colNew').addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); createFromModal(); } });
+$('#colClose').addEventListener('click', closeColModal);
+$('#colModal').addEventListener('click', e => { if(e.target === $('#colModal')) closeColModal(); });
+document.addEventListener('keydown', e => { if(e.key === 'Escape' && !$('#colModal').hidden) closeColModal(); });
+
+async function newCollectionFromLibrary(){
+  const name = prompt(tr('promptNewCollection')); if(!name || !name.trim()) return;
+  try{ await libAction({action:'create_collection', name}); toast(tr('toastCreated')); const c = lib.collections.find(c => c.name === name.trim()); if(c) libTab = c.id; renderLibrary(); }
+  catch(e){ toast(e.message); }
+}
+function renderLibrary(){
+  if(libTab !== 'fav' && !lib.collections.some(c => c.id === libTab)) libTab = 'fav';
+  const col = libTab === 'fav' ? null : lib.collections.find(c => c.id === libTab);
+  const tab = (id, label, n) => el('button',{type:'button',class:'libtab'+(libTab === id ? ' active' : ''),onclick:()=>{ libTab = id; libLimit = 60; renderLibrary(); }},
+    el('span',{class:'t'}, label), el('span',{class:'n'}, String(n)));
+  $('#libTabs').replaceChildren(tab('fav', '★ ' + tr('favorites'), lib.favorites.length),
+    ...lib.collections.map(c => tab(c.id, '📁 ' + c.name, c.items.length)),
+    el('button',{type:'button',class:'libtab',onclick:newCollectionFromLibrary}, '＋ ' + tr('newCollection')));
+  const bar = [el('span',{class:'cname'}, col ? col.name : '★ ' + tr('favorites'))];
+  if(col){
+    bar.push(el('button',{type:'button',onclick:async()=>{
+      const n = prompt(tr('promptRename'), col.name); if(!n || !n.trim() || n.trim() === col.name) return;
+      try{ await libAction({action:'rename_collection', id:col.id, name:n}); toast(tr('toastRenamed')); }catch(e){ toast(e.message); }
+    }}, tr('rename')), el('button',{type:'button',onclick:async()=>{
+      if(!confirm(tr('confirmDeleteCollection',{name:col.name}))) return;
+      try{ await libAction({action:'delete_collection', id:col.id}); toast(tr('toastDeleted')); }catch(e){ toast(e.message); }
+    }}, tr('deleteCollection')));
+  }
+  $('#libBar').replaceChildren(...bar);
+  const keys = col ? col.items : lib.favorites, f = libFilter.trim().toLowerCase();
+  const items = keys.map(k => lib.models[k]).filter(Boolean)
+    .filter(m => !f || `${m.title} ${m.author} ${SITES[m.site] || m.site}`.toLowerCase().includes(f));
+  // a large library is drawn by slices of 60 cards, not all at once
+  $('#libGrid').replaceChildren(...items.slice(0, libLimit).map((m, i) => card(m, i, col)));
+  $('#libMore').replaceChildren(...(items.length > libLimit ? [el('button',{type:'button',onclick:()=>{ libLimit += 60; renderLibrary(); }}, tr('loadMore') + ` (${libLimit}/${items.length})`)] : []));
+  const empty = $('#libEmpty');
+  const msg = !keys.length ? tr(col ? 'emptyCollection' : 'emptyFavorites') : !items.length ? tr('libNoMatch') : '';
+  empty.textContent = msg; empty.hidden = !msg;
+}
+$('#libFilter').addEventListener('input', e => { libFilter = e.target.value; libLimit = 60; renderLibrary(); });
+$('#libBtn').addEventListener('click', () => { location.hash = 'bibliotheque'; });
+
+function card(m, i, inCollection){
   const stats = [m.likes!=null?`♥ ${m.likes}`:null, m.downloads!=null?`⬇ ${m.downloads}`:null].filter(Boolean).join('  ');
   const wrap = el('div',{class:'thumbwrap'});
   if(m.thumbnail){
@@ -879,6 +1145,19 @@ function card(m, i){
     wrap.append(img);
   }
   wrap.append('🧊'); // visible until the image is loaded (or when there is none)
+  const key = modelKey(m);
+  const star = el('button',{type:'button',class:'star','data-key':key}, el('span',{class:'st'}, '☆'));
+  star.addEventListener('click', async () => {
+    const on = !isFav(key); star.disabled = true;
+    try{ await libAction({action:'favorite', model:m, on}, on ? m : null); toast(tr(on ? 'toastFav' : 'toastUnfav')); }
+    catch(e){ toast(e.message); }
+    star.disabled = false;
+  });
+  paintStar(star); wrap.append(star);
+  const libAdd = el('button',{type:'button',class:'libadd','data-key':key,onclick:()=>openColModal(m)}); paintLibAdd(libAdd);
+  const unCollect = inCollection && el('button',{type:'button',onclick:async()=>{
+    try{ await libAction({action:'uncollect', id:inCollection.id, key}); }catch(e){ toast(e.message); }
+  }}, '✕ ' + tr('removeFromCollection'));
 
   const can = CAPS[m.site] || {};
   const heart = () => el('span',{class:'heart'},'♥');
@@ -897,7 +1176,7 @@ function card(m, i){
     el('div',{class:'title'},m.title),
     el('div',{class:'meta'},m.author+(stats?(m.author?' · ':'')+stats:'')),
     el('div',{class:'price'}, m.price==null ? '' : m.price>0 ? tr('paidP',{p:m.price}) : tr('free')),
-    el('div',{class:'actions'}, ...[can.like && likeBtn, can.collect && colBtn,
+    el('div',{class:'actions'}, ...[can.like && likeBtn, can.collect && colBtn, libAdd, unCollect,
       el('a',{href:m.url,target:'_blank',rel:'noopener noreferrer'},tr('open'))].filter(Boolean))));
   c.style.setProperty('--i', i % 12);
   c.addEventListener('animationend', ev => { if(ev.target === c) c.classList.add('seen'); });
@@ -1072,6 +1351,7 @@ $('#browserSave').addEventListener('click', async () => {
 applyLang();
 post('/api/lang', {lang}).catch(() => {});   // the application thus knows the language from the very first launch
 buildSiteFilters();
+loadLibrary();
 applyView();
 renderHist();
 if(updateAuto) setTimeout(() => checkUpdate(false), 2500);   // discreet: after start-up

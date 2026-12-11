@@ -5,6 +5,22 @@
 Les changements notables du projet sont consignés ici.
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le projet utilise le [versionnage sémantique](https://semver.org/lang/fr/).
 
+## [0.3.5] - 2026-12-11
+
+### Ajouté
+- **Favoris (★) et collections en local.** Chaque carte de résultat a un bouton **★** pour garder le modèle dans vos favoris, et un bouton **📁 Mes collections** pour le ranger dans une ou plusieurs collections à vous (à créer au passage). Une nouvelle page **★ Ma bibliothèque** (bouton à côté de ⚙, `#bibliotheque`) liste vos favoris et chaque collection, avec un champ de filtre, renommer / supprimer une collection, *Retirer de cette collection* et un bouton **Exporter (JSON)**. Fonctionne pour les six sites.
+- Tout est enregistré **sur votre ordinateur**, dans `library.json` (dossier de données, à côté des journaux), pas sur les sites ; le titre, l'auteur, l'image, le prix et les compteurs vus à l'enregistrement sont conservés, la bibliothèque reste donc lisible hors ligne. Le fichier est réparé s'il a été modifié à la main et mis de côté sous `library.json.bad` s'il est corrompu ; limite de 10 000 modèles et 200 collections.
+- Commandes `favorites` (`favorites remove <site> <id>`) et `collections` (`show`, `new`, `rename`, `delete`, `remove`, `export`) dans le terminal et la console ; `status` indique la taille de la bibliothèque. La ligne de commande et l'application en cours partagent le même fichier.
+- La bibliothèque est **réservée à l'ordinateur qui exécute PrintSearch** : les autres ordinateurs qui accèdent à un serveur à l'écoute sur le réseau ne peuvent ni la lire ni la modifier, et l'interface leur masque les boutons ★.
+
+### Corrigé
+- Un résultat de recherche **sans identifiant ni adresse** (par exemple une réponse Cults sans lien court) est ignoré : ces résultats se fondaient auparavant en une seule carte et ne pouvaient pas s'ouvrir. Les résultats de l'API Thingiverse sans `public_url` reçoivent maintenant une adresse construite à partir du numéro du modèle, et Cults se rabat sur l'adresse de la page pour l'identifiant.
+- Les commandes `like` et `collect` (terminal et console) vérifient maintenant les identifiants avant de les placer dans une adresse d'API, comme le faisait déjà l'interface web.
+
+### Modifié
+- Deux clics rapides sur ★ / 📁 sont appliqués dans l'ordre des clics ; la page bibliothèque affiche 60 cartes à la fois (*Charger plus*) pour qu'une grande bibliothèque reste rapide ; le fichier de la bibliothèque n'est pas réécrit quand une requête ne change rien, et il est lu et écrit hors des fils principaux du serveur.
+- Le bouton en ligne de Thingiverse s'appelle maintenant **＋ Collection Thingiverse**, pour le distinguer de vos collections locales. La description de la commande `collect` le précise aussi.
+
 ## [0.3.0] - 2026-11-22
 
 ### Ajouté
@@ -94,6 +110,7 @@ Première version.
 - Interface en anglais et en français (anglais par défaut) et historique de recherche désactivable.
 - Packaging : métadonnées `.deb`, lanceur et icône ; compilation Windows. Publié sous licence GPL v3.
 
+[0.3.5]: https://github.com/Print-lab/PrintSearch/releases/tag/v0.3.5
 [0.3.0]: https://github.com/Print-lab/PrintSearch/releases/tag/v0.3.0
 [0.2.0]: https://github.com/Print-lab/PrintSearch/releases/tag/v0.2.0
 [0.1.0]: https://github.com/Print-lab/PrintSearch/releases/tag/v0.1.0

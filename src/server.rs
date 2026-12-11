@@ -3,7 +3,8 @@ use crate::commands::{self, Ctx};
 use crate::config::Config;
 use crate::log::{self, log_info, log_warn};
 use crate::net;
-use crate::providers::{provider, thingiverse, Site};
+use crate::library;
+use crate::providers::{provider, thingiverse, valid_id, Model, Site};
 use crate::search::{search_all, Filters, PriceFilter, Sort};
 use axum::{
     extract::{ConnectInfo, DefaultBodyLimit, Path, Query, Request, State},
@@ -72,6 +73,8 @@ pub async fn run(listener: std::net::TcpListener, open_browser: bool) -> anyhow:
         .route("/api/update", get(update_info))
         .route("/api/like", post(like))
         .route("/api/collect", post(collect))
+        .route("/api/library", get(library_get).post(library_post))
+        .route("/api/library/export", get(library_export))
         .route("/api/command", post(command))
         .route("/api/logs", get(logs_text))
         .route("/api/logs/export", get(logs_export))
@@ -177,11 +180,6 @@ async fn token_of(cfg: &Shared, site: Site) -> Result<String, (StatusCode, Strin
     cfg.lock().await.token_for(site).ok_or((StatusCode::UNAUTHORIZED, "not connected to this site".into()))
 }
 
-/// Identifiers sent as is in an API URL: letters, digits, "-" and "_" only.
-fn valid_id(s: &str) -> bool {
-    !s.is_empty() && s.len() <= 64 && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
-}
-
 async fn like(State(cfg): State<Shared>, Json(b): Json<ActionBody>) -> ApiResult {
     let site = site_of(&b.site)?;
     if !site.can_like() {
@@ -221,6 +219,79 @@ async fn collect(State(cfg): State<Shared>, Json(b): Json<ActionBody>) -> ApiRes
         }
     }
     Ok(Json(json!({ "ok": true })))
+}
+
+// ---------------------------------------------------------------------------------------------
+// Local library: favourites (★) and collections. Reserved to this computer (see net::remote_may).
+// ---------------------------------------------------------------------------------------------
+
+fn lib_err(e: anyhow::Error) -> (StatusCode, String) {
+    match e.downcast_ref::<library::Invalid>() {
+        Some(i) => (StatusCode::BAD_REQUEST, i.to_string()),
+        None => (StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")),
+    }
+}
+
+/// The library is a small file read and written synchronously: done off the async threads so that a slow disk never stalls searches.
+async fn blocking<T: Send + 'static>(f: impl FnOnce() -> anyhow::Result<T> + Send + 'static) -> Result<T, (StatusCode, String)> {
+    tokio::task::spawn_blocking(f).await.map_err(err)?.map_err(lib_err)
+}
+
+async fn library_get() -> ApiResult {
+    Ok(Json(json!(blocking(library::load).await?)))
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "action", rename_all = "snake_case")]
+enum LibraryAction {
+    Favorite { model: Model, on: bool },
+    CreateCollection { name: String, model: Option<Model> },
+    RenameCollection { id: String, name: String },
+    DeleteCollection { id: String },
+    Collect { id: String, model: Model },
+    Uncollect { id: String, key: String },
+}
+
+/// Applies one change and answers with the new lists of keys (the interface keeps the models it already has).
+async fn library_post(Json(a): Json<LibraryAction>) -> ApiResult {
+    let out = blocking(move || library::update(|l| {
+        match a {
+            LibraryAction::Favorite { model, on } => {
+                let key = library::key_of(model.site, &model.id);
+                l.set_favorite(model, on)?;
+                log_info!("library: {} {key}", if on { "starred" } else { "un-starred" });
+            }
+            LibraryAction::CreateCollection { name, model } => {
+                let id = l.create_collection(&name)?;
+                if let Some(m) = model {
+                    l.add_to_collection(&id, m)?;
+                }
+                log_info!("library: collection {id} created");
+            }
+            LibraryAction::RenameCollection { id, name } => l.rename_collection(&id, &name)?,
+            LibraryAction::DeleteCollection { id } => {
+                l.delete_collection(&id)?;
+                log_info!("library: collection {id} deleted");
+            }
+            LibraryAction::Collect { id, model } => l.add_to_collection(&id, model)?,
+            LibraryAction::Uncollect { id, key } => l.remove_from_collection(&id, &key)?,
+        }
+        Ok(json!({ "favorites": l.favorites, "collections": l.collections }))
+    }))
+    .await?;
+    Ok(Json(out))
+}
+
+async fn library_export() -> Result<Response, (StatusCode, String)> {
+    let body = serde_json::to_string_pretty(&blocking(library::load).await?).map_err(err)?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, "application/json".to_string()),
+            (header::CONTENT_DISPOSITION, format!("attachment; filename=\"printsearch-library-{}.json\"", log::stamp_for_filename())),
+        ],
+        body,
+    )
+        .into_response())
 }
 
 /// Moment an OAuth login was started from the interface: a third-party page cannot

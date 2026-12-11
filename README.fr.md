@@ -16,7 +16,8 @@ Une petite application Rust avec une interface web locale et un mode ligne de co
 - Recherche en parallèle sur **Thingiverse, Printables, MakerWorld, Thangs, Cults et MyMiniFactory** ; les résultats sont entrelacés par site et s'affichent dès que chaque site répond (un site lent ne retarde jamais les autres).
 - Filtres : **sites, prix (gratuit / payant), tri (pertinence / likes / téléchargements), likes minimum, téléchargements minimum, résultats par site**. Changer un filtre relance la recherche automatiquement.
 - **Charger plus de résultats** (pagination) et petit cache pour que les recherches répétées soient rapides.
-- **Like** et **ajout à une collection** depuis les cartes de résultats (voir [fonctionnalités par site](#fonctionnalités-par-site)).
+- **Favoris (★) et collections à vous**, enregistrés en local : mettez une étoile à un modèle ou rangez-le dans une ou plusieurs collections depuis sa carte, puis retrouvez tout dans **★ Ma bibliothèque** (voir [Favoris et collections](#favoris-et-collections)).
+- **Like** et **ajout à une collection Thingiverse en ligne** depuis les cartes de résultats (voir [fonctionnalités par site](#fonctionnalités-par-site)).
 - **Historique de recherche** sous la barre de recherche (désactivable) et **choix de la langue** (anglais par défaut ; français et allemand disponibles).
 - Strictement local : le serveur n'écoute que sur `127.0.0.1` et refuse les requêtes qui ne viennent pas de `localhost:8787` (protection contre les pages web malveillantes) ; vos jetons ne quittent pas votre ordinateur.
 - **Tourne en arrière-plan, sans fenêtre de terminal :** une **icône dans la barre d'état** (Windows) / zone de notification (Linux) ouvre l'interface, la console ou ferme l'application.
@@ -109,6 +110,15 @@ Tapez une recherche et validez avec Entrée. Les filtres sont sous la barre de r
 - La langue du menu suit celle de l'interface, appliquée au prochain démarrage.
 - Pour compiler sans icône (programme de terminal uniquement) : `cargo build --release --no-default-features`.
 
+### Favoris et collections
+
+Chaque carte de résultat a une **étoile ☆** (un clic garde le modèle dans vos favoris, un second le retire) et un bouton **📁 Mes collections** qui ouvre une petite fenêtre pour cocher les collections du modèle ou en créer une nouvelle au passage. Le **bouton ★ en haut à droite** (à côté de ⚙) ouvre **Ma bibliothèque** : un onglet pour les favoris et un par collection, un champ de filtre, et renommer / supprimer pour les collections. *Exporter (JSON)* enregistre une copie de l'ensemble.
+
+- C'est **local** : tout est dans `library.json`, dans le dossier de données de l'application (`~/.local/share/printsearch/` sous Linux, `%LOCALAPPDATA%\printsearch\printsearch\data\` sous Windows), pas sur les sites ; cela fonctionne donc pour les six sites, sans compte. Ce n'est pas la même chose que *Like* ni que les collections Thingiverse en ligne.
+- Chaque modèle enregistré garde le titre, l'image, le prix et les compteurs vus au moment de l'enregistrement ; ils ne sont pas actualisés ensuite. *Ouvrir ↗* mène au site pour l'état actuel.
+- Quand le serveur écoute sur le réseau (`PRINTSEARCH_BIND`), la bibliothèque reste réservée à l'ordinateur qui exécute PrintSearch.
+- Depuis un terminal ou la console : `printsearch favorites`, `printsearch collections`, `printsearch collections show <nom>` (et `new`, `rename`, `delete`, `remove`, `export`). L'ajout de modèles se fait depuis l'interface web.
+
 ### Console et commandes
 
 **⚙ Paramètres → Paramètres avancés → Ouvrir la console** ouvre dans l'application une page de type terminal. Elle exécute **les mêmes commandes que le terminal** : tapez `help` pour les lister. `↑`/`↓` parcourent l'historique, `Tab` complète, `clear` efface l'écran, `lang en|fr` change la langue. Une commande contenant un jeton n'est jamais gardée dans l'historique et est masquée à l'écran et dans le journal.
@@ -125,6 +135,8 @@ printsearch login printables --token <JETON>
 printsearch like thingiverse 763622
 printsearch collect thingiverse <ID_COLLECTION> 763622
 
+printsearch favorites                              # vos favoris locaux (★)
+printsearch collections show "Vases"               # modèles d'une de vos collections locales
 printsearch update                                 # vérifie sur GitHub s'il existe une version plus récente
 printsearch status                                 # version, navigateur, connexions, emplacement du journal
 printsearch logs                                   # 50 dernières lignes du journal (-n 200, --level warn)
@@ -313,6 +325,7 @@ src/search.rs          recherche multi-sites, fusion, filtres, tri
 src/browser.rs         lecteur de pages sans interface (détection, instance partagée, cache)
 src/providers/         un fichier par site (Thingiverse, Printables, MakerWorld) + web.rs (Thangs, Cults, MyMiniFactory)
 src/config.rs          stockage des jetons
+src/library.rs         favoris et collections locaux (library.json)
 web/index.html         tout le front-end (intégré au binaire)
 web/icons/             icônes des sites (à remplacer puis recompiler)
 packaging/             lanceur .desktop et icône pour le .deb

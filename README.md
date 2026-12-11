@@ -16,7 +16,8 @@ A small Rust application with a local web interface and a command-line mode: sea
 - Search **Thingiverse, Printables, MakerWorld, Thangs, Cults and MyMiniFactory** in parallel; results are interleaved by site and appear as soon as each site answers (a slow site never delays the others).
 - Filters: **sites, price (free / paid), sort (relevance / likes / downloads), minimum likes, minimum downloads, results per site**. Changing a filter re-runs the search automatically.
 - **Load more results** pagination, with a short-lived cache so repeated searches are fast.
-- **Like** and **add to collection** from the result cards (see [feature support](#feature-support)).
+- **Favorites (★) and your own collections**, saved locally: star a model or file it in one or several collections from its card, then find everything again in **★ My library** (see [Favorites and collections](#favorites-and-collections)).
+- **Like** and **add to an online Thingiverse collection** from the result cards (see [feature support](#feature-support)).
 - **Search history** under the search bar (can be turned off) and a **language setting** (English by default; French and German available).
 - Local only: the server listens on `127.0.0.1` and refuses requests that do not come from `localhost:8787` (protection against malicious web pages); your tokens never leave your computer.
 - **Runs in the background, without a terminal window:** a **tray icon** (Windows taskbar / Linux notification area) opens the interface, the console or quits the app.
@@ -109,6 +110,15 @@ Type a query, press Enter. Use the filter row under the search bar; the ⚙ butt
 - The menu language follows the interface language, applied at the next start.
 - To build without the tray (terminal-only program): `cargo build --release --no-default-features`.
 
+### Favorites and collections
+
+Every result card has a **☆ star** (click to keep the model in your favorites, click again to remove it) and a **📁 My collections** button that opens a small window to tick the collections the model belongs to, or to create a new one on the spot. The **★ button at the top right** (next to ⚙) opens **My library**: a tab for the favorites and one per collection, a filter box, and rename / delete for collections. *Export (JSON)* saves a copy of everything.
+
+- This is **local**: it is stored in `library.json` in the application's data folder (`~/.local/share/printsearch/` on Linux, `%LOCALAPPDATA%\printsearch\printsearch\data\` on Windows), not on the sites, so it works for all six sites and needs no account. It is different from *Like* and from the online Thingiverse collections.
+- Each saved model keeps the title, picture, price and counters seen when you saved it; they are not refreshed afterwards. *Open ↗* takes you to the site for the current state.
+- When the server listens on the network (`PRINTSEARCH_BIND`), the library stays reserved to the computer running PrintSearch.
+- From a terminal or the console: `printsearch favorites`, `printsearch collections`, `printsearch collections show <name>` (also `new`, `rename`, `delete`, `remove`, `export`). Adding models is done from the web interface.
+
 ### Console and commands
 
 **⚙ Settings → Advanced settings → Open the console** opens a terminal-like page inside the app. It runs **the same commands as the terminal**: type `help` to list them. `↑`/`↓` browse your history, `Tab` completes, `clear` clears the screen, `lang en|fr` changes the language. Commands containing a token are never kept in the history and are masked on screen and in the log.
@@ -125,6 +135,8 @@ printsearch login printables --token <TOKEN>
 printsearch like thingiverse 763622
 printsearch collect thingiverse <COLLECTION_ID> 763622
 
+printsearch favorites                              # your local favorites (★)
+printsearch collections show "Vases"               # models of one of your local collections
 printsearch update                                 # check GitHub for a newer version
 printsearch status                                 # version, browser, connections, log location
 printsearch logs                                   # last 50 log lines (-n 200, --level warn)
@@ -313,6 +325,7 @@ src/search.rs          multi-site search, merging, filters, sorting
 src/browser.rs         headless browser reader (detection, single shared instance, cache)
 src/providers/         one file per site (Thingiverse, Printables, MakerWorld) + web.rs (Thangs, Cults, MyMiniFactory)
 src/config.rs          token storage
+src/library.rs         local favorites and collections (library.json)
 web/index.html         the whole front-end (embedded in the binary)
 web/icons/             site icons (replace to change them, then rebuild)
 packaging/             .desktop launcher and icon for the .deb

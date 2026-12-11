@@ -80,6 +80,14 @@ pub async fn search_all(cfg: &Config, sites: &[Site], query: &str, limit: usize,
         }
     }
     let raw = lists.iter().map(Vec::len).sum();
+    // A model without identifier or address cannot be told apart from the others nor opened: ignore it.
+    for l in &mut lists {
+        let before = l.len();
+        l.retain(|m| !m.id.is_empty() && !m.url.is_empty());
+        if l.len() != before {
+            log_warn!("search: ignored {} result(s) without identifier or address", before - l.len());
+        }
+    }
 
     // Interleaving: one result from each site in turn.
     let mut merged = vec![];

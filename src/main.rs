@@ -5,6 +5,7 @@ mod app;
 mod browser;
 mod commands;
 mod config;
+mod library;
 mod log;
 mod net;
 mod platform;

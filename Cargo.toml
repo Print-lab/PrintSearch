@@ -1,6 +1,6 @@
 [package]
 name = "printsearch"
-version = "0.3.0"
+version = "0.3.5"
 authors = ["Print-lab"]
 edition = "2021"
 description = "Recherche unifiée de modèles 3D (Thingiverse, Printables, MakerWorld, Thangs, Cults, MyMiniFactory)"

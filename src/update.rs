@@ -182,6 +182,8 @@ mod tests {
     #[test]
     fn newer_versions() {
         assert!(is_newer("v0.3.0", "0.2.0"));
+        assert!(is_newer("v0.3.5", "0.3.0"));
+        assert!(!is_newer("v0.3.5", "0.3.5"));
         assert!(is_newer("0.10.0", "0.9.5"));
         assert!(is_newer("1.0", "0.9.9"));
         assert!(is_newer("0.2.0", "0.2.0-beta"));

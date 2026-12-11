@@ -32,16 +32,19 @@ impl Thingiverse {
         Ok(hits
             .iter()
             .take(limit)
-            .map(|h| Model {
+            .map(|h| {
+                let id = text(h, "id").unwrap_or_default();
+                Model {
                 site: Site::Thingiverse,
-                id: text(h, "id").unwrap_or_default(),
                 title: text(h, "name").unwrap_or_default(),
                 author: h.get("creator").and_then(|c| text(c, "name")).unwrap_or_default(),
-                url: text(h, "public_url").unwrap_or_default(),
+                url: text(h, "public_url").filter(|u| !u.is_empty()).unwrap_or_else(|| format!("https://www.thingiverse.com/thing:{id}")),
+                id,
                 thumbnail: text(h, "thumbnail"),
                 price: Some(0.0), // Thingiverse: everything is free
                 likes: h.get("like_count").and_then(|x| x.as_u64()),
                 downloads: h.get("download_count").and_then(|x| x.as_u64()),
+                }
             })
             .collect())
     }
@@ -142,7 +145,7 @@ pub async fn oauth_login() -> Result<String> {
     let code = req
         .split("code=")
         .nth(1)
-        .and_then(|s| s.split(|c: char| c == '&' || c == ' ').next())
+        .and_then(|s| s.split(['&', ' ']).next())
         .context("OAuth code missing from the redirect")?
         .to_string();
     sock.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n\r\nConnexion reussie, vous pouvez fermer cet onglet.")
