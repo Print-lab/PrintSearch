@@ -1,14 +1,18 @@
 //! Local web interface and JSON API. Listens on 127.0.0.1 unless PRINTSEARCH_BIND says otherwise (see net.rs).
+use crate::access::{self, Denied, Identity};
+use crate::admin;
 use crate::commands::{self, Ctx};
-use crate::config::Config;
+use crate::config::{Account, Config, Role};
+use crate::export;
 use crate::log::{self, log_info, log_warn};
 use crate::net;
 use crate::library;
+use crate::profile::{Profile, Store};
 use crate::providers::{provider, thingiverse, valid_id, Model, Site};
 use crate::search::{search_all, Filters, PriceFilter, Sort};
 use axum::{
-    extract::{ConnectInfo, DefaultBodyLimit, Path, Query, Request, State},
-    http::{header, StatusCode},
+    extract::{ConnectInfo, DefaultBodyLimit, Extension, Path, Query, Request, State},
+    http::{header, HeaderMap, StatusCode},
     middleware::{self, Next},
     response::{Html, IntoResponse, Redirect, Response},
     routing::{get, post},
@@ -16,7 +20,7 @@ use axum::{
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::{net::SocketAddr, sync::Arc};
+use std::{net::{IpAddr, SocketAddr}, sync::Arc};
 use tokio::sync::Mutex;
 
 type Shared = Arc<Mutex<Config>>;
@@ -29,41 +33,77 @@ fn site_of(k: &str) -> Result<Site, (StatusCode, String)> {
     Site::from_key(k).ok_or((StatusCode::BAD_REQUEST, format!("unknown site: {k}")))
 }
 
-/// What the guard needs to know, decided once at start-up.
+/// Who is asking and from where, decided for every request by `authorize` and read by the handlers.
 #[derive(Clone)]
-struct Guard {
-    hosts: Arc<Vec<String>>,
-    /// The server is reachable from other computers: their requests are limited to searching (see net::remote_may)
-    restrict_remote: bool,
-    bound: Option<std::net::IpAddr>,
+struct Who {
+    identity: Identity,
+    /// The request comes from the computer running PrintSearch
+    local: bool,
+    ip: IpAddr,
+}
+
+fn cookie_token(h: &HeaderMap) -> Option<String> {
+    h.get(header::COOKIE)?.to_str().ok().and_then(admin::token_from_cookies).map(String::from)
 }
 
 /// Protection against third-party web pages (CSRF, "DNS rebinding"): only requests addressed to one of our host names
-/// and, when they carry an origin, coming from one of our host names are accepted. When the server listens on the
-/// network, clients on other computers can only search: nothing that acts on your accounts or administers the app.
-async fn local_only(State(g): State<Guard>, ConnectInfo(peer): ConnectInfo<SocketAddr>, req: Request, next: Next) -> Response {
-    let host_ok = req.headers().get(header::HOST).and_then(|h| h.to_str().ok()).map_or(false, |h| net::host_ok(h, &g.hosts, net::PORT));
+/// and, when they carry an origin, coming from one of our host names are accepted. Then the request is tied to an
+/// account (the session cookie) and checked against the access level of its route (see access.rs).
+async fn authorize(State(cfg): State<Shared>, ConnectInfo(peer): ConnectInfo<SocketAddr>, mut req: Request, next: Next) -> Response {
+    let (accounts, guest_search, hosts, account) = {
+        let c = cfg.lock().await;
+        let token = cookie_token(req.headers());
+        let account = admin::session_user(token.as_deref()).and_then(|u| c.account(&u).map(|a| (a.username.clone(), a.role)));
+        (!c.accounts.is_empty(), c.network.guest_search, net::allowed_hosts(&c.network.extra_hosts), account)
+    };
+    let open_network = !net::is_loopback_only();
+    let host_ok = req.headers().get(header::HOST).and_then(|h| h.to_str().ok()).is_some_and(|h| net::host_ok(h, &hosts, net::PORT, open_network));
     let origin_ok = match req.headers().get(header::ORIGIN).and_then(|o| o.to_str().ok()) {
         None => true,
-        Some(o) => net::origin_ok(o, &g.hosts, net::PORT),
+        Some(o) => net::origin_ok(o, &hosts, net::PORT, open_network),
     };
     if !(host_ok && origin_ok) {
         return (StatusCode::FORBIDDEN, "forbidden").into_response();
     }
-    if g.restrict_remote && !net::is_local_peer(peer.ip(), g.bound) && !net::remote_may(req.method(), req.uri().path()) {
-        log_warn!("refused {} {} from {}: only available from the computer running PrintSearch", req.method(), req.uri().path(), peer.ip());
-        return (StatusCode::FORBIDDEN, "this action is only available from the computer running PrintSearch").into_response();
+    let local = net::is_local_peer(peer.ip(), net::specific_bind_ip());
+    let identity = match account {
+        Some((username, role)) => Identity::Account { username, role },
+        None if !accounts && local => Identity::Owner,
+        None => Identity::Guest,
+    };
+    // Without any account, a network opened with PRINTSEARCH_BIND keeps its former behaviour: other computers may search.
+    let guest_search = guest_search || (!accounts && net::bind_from_env() && open_network);
+    let access = access::classify(req.method(), req.uri().path());
+    if let Err(d) = access::decide(access, &identity, local, accounts, guest_search) {
+        return match d {
+            Denied::LoginRequired => (StatusCode::UNAUTHORIZED, "login required").into_response(),
+            Denied::AdminRequired => (StatusCode::FORBIDDEN, "administrator rights required").into_response(),
+            Denied::LocalOnly => {
+                log_warn!("refused {} {} from {}: only available from the computer running PrintSearch", req.method(), req.uri().path(), peer.ip());
+                (StatusCode::FORBIDDEN, "this action is only available from the computer running PrintSearch").into_response()
+            }
+        };
     }
+    req.extensions_mut().insert(Who { identity, local, ip: peer.ip() });
     next.run(req).await
 }
 
-pub async fn run(listener: std::net::TcpListener, open_browser: bool) -> anyhow::Result<()> {
-    let cfg = Config::load();
+/// Serves until the application quits or the network setting changes (`rebind`): the caller then listens again.
+pub async fn run(listener: std::net::TcpListener, open_browser: bool, mut rebind: tokio::sync::watch::Receiver<u64>) -> anyhow::Result<()> {
+    let mut cfg = Config::load();
+    // upgrade from a version without accounts: the old library, likes, history and connections go to the first administrator
+    match Store::host().and_then(|host| crate::profile::adopt_legacy_data(&mut cfg, &host, Store::user)) {
+        Ok(true) => match cfg.save() {
+            Ok(()) => log_info!("data from before the accounts moved to the first administrator"),
+            Err(e) => log_warn!("could not save the configuration after moving the old data: {e:#}"),
+        },
+        Ok(false) => {}
+        Err(e) => log_warn!("could not move the data from before the accounts: {e:#}"),
+    }
     crate::browser::set_choice(cfg.browser.clone());
     let state: Shared = Arc::new(Mutex::new(cfg));
-    let guard = Guard { hosts: Arc::new(net::allowed_hosts()), restrict_remote: !net::is_loopback_only(), bound: net::specific_bind_ip() };
     let app = Router::new()
-        .route("/", get(|| async { Html(include_str!("../web/index.html")) }))
+        .route("/", get(index))
         .route("/icons/:name", get(icon))
         .route("/api/search", get(search))
         .route("/api/status", get(status))
@@ -75,6 +115,20 @@ pub async fn run(listener: std::net::TcpListener, open_browser: bool) -> anyhow:
         .route("/api/collect", post(collect))
         .route("/api/library", get(library_get).post(library_post))
         .route("/api/library/export", get(library_export))
+        .route("/api/profile", get(profile_get))
+        .route("/api/history", post(history_set))
+        .route("/api/admin/session", get(admin_session))
+        .route("/api/admin/create", post(admin_create))
+        .route("/api/admin/login", post(admin_login))
+        .route("/api/admin/logout", post(admin_logout))
+        .route("/api/admin/password", post(admin_password))
+        .route("/api/admin/setup-done", post(setup_done))
+        .route("/api/accounts", get(accounts_list).post(accounts_add))
+        .route("/api/accounts/delete", post(accounts_delete))
+        .route("/api/accounts/role", post(accounts_role))
+        .route("/api/accounts/password", post(accounts_password))
+        .route("/api/network", get(network_get).post(network_set))
+        .route("/api/settings/export", post(settings_export))
         .route("/api/command", post(command))
         .route("/api/logs", get(logs_text))
         .route("/api/logs/export", get(logs_export))
@@ -83,7 +137,7 @@ pub async fn run(listener: std::net::TcpListener, open_browser: bool) -> anyhow:
         .route("/auth/thingiverse", get(auth_thingiverse))
         .route("/callback", get(callback))
         .layer(DefaultBodyLimit::max(64 * 1024)) // no request from the interface needs more
-        .layer(middleware::from_fn_with_state(guard.clone(), local_only))
+        .layer(middleware::from_fn_with_state(state.clone(), authorize))
         .with_state(state);
     listener.set_nonblocking(true)?;
     let listener = tokio::net::TcpListener::from_std(listener)?;
@@ -92,12 +146,41 @@ pub async fn run(listener: std::net::TcpListener, open_browser: bool) -> anyhow:
     if open_browser {
         let _ = open::that(crate::net::url());
     }
-    if guard.restrict_remote {
-        log_warn!("listening beyond this computer (PRINTSEARCH_BIND): other computers can search; accounts and administration stay local-only");
-        println!("Listening on the network: other computers can search; accounts and administration stay local-only (see the README).");
+    if !net::is_loopback_only() {
+        log_warn!("listening beyond this computer: other computers need an account to use PrintSearch (plain HTTP, no encryption); administration stays on this computer");
+        println!("Listening on the local network: other computers must sign in; administration stays on this computer (see the README).");
     }
-    axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).with_graceful_shutdown(crate::app::wait_quit()).await?;
+    let stop = async move {
+        tokio::select! {
+            _ = crate::app::wait_quit() => {}
+            _ = rebind.changed() => log_info!("listening address changed: restarting the listener"),
+        }
+    };
+    axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>()).with_graceful_shutdown(stop).await?;
     Ok(())
+}
+
+/// Where this person's files are (the computer's data folder for its owner, a folder of their own for an account).
+fn store_of(who: &Who) -> Result<Store, (StatusCode, String)> {
+    match &who.identity {
+        Identity::Owner => Store::host().map_err(err),
+        Identity::Account { username, .. } => Store::user(username).map_err(err),
+        Identity::Guest => Err((StatusCode::UNAUTHORIZED, "login required".into())),
+    }
+}
+
+/// The configuration as this person sees it: their own connections to the sites (the owner's are the computer's).
+async fn view_of(cfg: &Shared, who: &Who) -> Result<Config, (StatusCode, String)> {
+    let global = cfg.lock().await.clone();
+    match &who.identity {
+        Identity::Owner => Ok(global),
+        Identity::Account { username, .. } => {
+            let name = username.clone();
+            let prof = blocking(move || Store::user(&name)?.load_profile()).await?;
+            Ok(prof.config_view(&global))
+        }
+        Identity::Guest => Ok(Profile::default().config_view(&global)),
+    }
 }
 
 #[derive(Deserialize)]
@@ -112,7 +195,7 @@ struct SearchParams {
     min_downloads: Option<u64>,
 }
 
-async fn search(State(cfg): State<Shared>, Query(p): Query<SearchParams>) -> Json<Value> {
+async fn search(State(cfg): State<Shared>, Extension(who): Extension<Who>, Query(p): Query<SearchParams>) -> ApiResult {
     let sites: Vec<Site> = match &p.sites {
         Some(s) if !s.is_empty() => s.split(',').filter_map(Site::from_key).collect(),
         _ => Site::ALL.to_vec(),
@@ -123,22 +206,18 @@ async fn search(State(cfg): State<Shared>, Query(p): Query<SearchParams>) -> Jso
         min_likes: p.min_likes.unwrap_or(0),
         min_downloads: p.min_downloads.unwrap_or(0),
     };
-    let snapshot = cfg.lock().await.clone();
+    let snapshot = view_of(&cfg, &who).await?;
     let out = search_all(&snapshot, &sites, &p.q, p.limit.unwrap_or(12).clamp(1, 100), p.page.unwrap_or(1).max(1), &filters).await;
-    Json(json!({ "results": out.results, "errors": out.errors, "raw": out.raw, "skipped": out.skipped }))
+    Ok(Json(json!({ "results": out.results, "errors": out.errors, "raw": out.raw, "skipped": out.skipped })))
 }
 
-async fn status(State(cfg): State<Shared>) -> Json<Value> {
-    let c = cfg.lock().await;
-    let m: serde_json::Map<String, Value> = Site::ALL
-        .iter()
-        .map(|s| (s.key().to_string(), json!(c.token_for(*s).is_some())))
-        .collect();
-    let mut m = m;
+async fn status(State(cfg): State<Shared>, Extension(who): Extension<Who>) -> ApiResult {
+    let c = view_of(&cfg, &who).await?;
+    let mut m: serde_json::Map<String, Value> = Site::ALL.iter().map(|s| (s.key().to_string(), json!(c.token_for(*s).is_some()))).collect();
     let oauth = std::env::var("THINGIVERSE_CLIENT_ID").is_ok() && std::env::var("THINGIVERSE_CLIENT_SECRET").is_ok();
-    m.insert("thingiverse_oauth".into(), json!(oauth));
+    m.insert("thingiverse_oauth".into(), json!(oauth && who.local));
     m.insert("version".into(), json!(crate::update::current()));
-    Json(Value::Object(m))
+    Ok(Json(Value::Object(m)))
 }
 
 #[derive(Deserialize)]
@@ -147,24 +226,49 @@ struct LoginBody {
     token: Option<String>,
 }
 
-async fn login(State(cfg): State<Shared>, Json(b): Json<LoginBody>) -> ApiResult {
+async fn login(State(cfg): State<Shared>, Extension(who): Extension<Who>, Json(b): Json<LoginBody>) -> ApiResult {
     let site = site_of(&b.site)?;
     let token = b.token.filter(|t| !t.trim().is_empty()).ok_or((StatusCode::BAD_REQUEST, "empty token".into()))?;
     if site == Site::Cults3d && crate::providers::cults::split_credentials(&token).is_none() {
         return Err((StatusCode::BAD_REQUEST, "for Cults, enter your username and your API key".into()));
     }
-    let mut c = cfg.lock().await;
-    c.tokens.insert(site.key().into(), token.trim().to_string());
-    c.save().map_err(err)?;
+    let token = token.trim().to_string();
+    save_token(&cfg, &who, site, Some(token)).await?;
     log_info!("token saved for {}", site.key());
     Ok(Json(json!({ "ok": true })))
 }
 
-async fn logout(State(cfg): State<Shared>, Json(b): Json<LoginBody>) -> ApiResult {
+/// Stores (or removes) a connection: in the computer's configuration for its owner, in the account's own profile otherwise.
+async fn save_token(cfg: &Shared, who: &Who, site: Site, token: Option<String>) -> Result<(), (StatusCode, String)> {
+    match &who.identity {
+        Identity::Owner => {
+            let mut c = cfg.lock().await;
+            match token {
+                Some(t) => c.tokens.insert(site.key().into(), t),
+                None => c.tokens.remove(site.key()),
+            };
+            c.save().map_err(err)
+        }
+        Identity::Account { .. } => {
+            let store = store_of(who)?;
+            blocking(move || {
+                store.update_profile(|p| {
+                    match token {
+                        Some(t) => p.tokens.insert(site.key().into(), t),
+                        None => p.tokens.remove(site.key()),
+                    };
+                    Ok(())
+                })
+            })
+            .await
+        }
+        Identity::Guest => Err((StatusCode::UNAUTHORIZED, "login required".into())),
+    }
+}
+
+async fn logout(State(cfg): State<Shared>, Extension(who): Extension<Who>, Json(b): Json<LoginBody>) -> ApiResult {
     let site = site_of(&b.site)?;
-    let mut c = cfg.lock().await;
-    c.tokens.remove(site.key());
-    c.save().map_err(err)?;
+    save_token(&cfg, &who, site, None).await?;
     log_info!("token removed for {}", site.key());
     Ok(Json(json!({ "ok": true })))
 }
@@ -176,11 +280,18 @@ struct ActionBody {
     collection: Option<String>,
 }
 
-async fn token_of(cfg: &Shared, site: Site) -> Result<String, (StatusCode, String)> {
-    cfg.lock().await.token_for(site).ok_or((StatusCode::UNAUTHORIZED, "not connected to this site".into()))
+/// The token of the person's own connection (never another account's, never the operator's `THINGIVERSE_APP_TOKEN` for an
+/// account: liking or filing under the operator's name would be wrong), and the view used to scrub error messages.
+async fn token_of(cfg: &Shared, who: &Who, site: Site) -> Result<(String, Config), (StatusCode, String)> {
+    let view = view_of(cfg, who).await?;
+    let token = match &who.identity {
+        Identity::Owner => view.token_for(site),
+        _ => view.tokens.get(site.key()).cloned(),
+    };
+    token.map(|t| (t, view)).ok_or((StatusCode::UNAUTHORIZED, "not connected to this site: connect your account in the settings".into()))
 }
 
-async fn like(State(cfg): State<Shared>, Json(b): Json<ActionBody>) -> ApiResult {
+async fn like(State(cfg): State<Shared>, Extension(who): Extension<Who>, Json(b): Json<ActionBody>) -> ApiResult {
     let site = site_of(&b.site)?;
     if !site.can_like() {
         return Err((StatusCode::BAD_REQUEST, format!("Like is not available for {}", site.key())));
@@ -188,24 +299,32 @@ async fn like(State(cfg): State<Shared>, Json(b): Json<ActionBody>) -> ApiResult
     if !valid_id(&b.id) {
         return Err((StatusCode::BAD_REQUEST, "invalid model id".into()));
     }
-    let t = token_of(&cfg, site).await?;
+    let (t, view) = token_of(&cfg, &who, site).await?;
     match provider(site).like(&b.id, &t).await {
         Ok(()) => log_info!("liked {} {}", site.key(), b.id),
         Err(e) => {
-            let message = cfg.lock().await.scrub(&format!("{e:#}"));
+            let message = view.scrub(&format!("{e:#}"));
             log_warn!("like failed on {} {}: {message}", site.key(), b.id);
             return Err(err(message));
         }
     }
+    // remembered for this person, so that the heart is still filled the next time
+    let (store, key) = (store_of(&who)?, library::key_of(site, &b.id));
+    if let Err(e) = blocking(move || store.update_profile(|p| {
+        let _: () = p.add_like(&key);
+        Ok(())
+    })).await {
+        log_warn!("like not remembered: {}", e.1);
+    }
     Ok(Json(json!({ "ok": true })))
 }
 
-async fn collect(State(cfg): State<Shared>, Json(b): Json<ActionBody>) -> ApiResult {
+async fn collect(State(cfg): State<Shared>, Extension(who): Extension<Who>, Json(b): Json<ActionBody>) -> ApiResult {
     let site = site_of(&b.site)?;
     if !site.can_collect() {
         return Err((StatusCode::BAD_REQUEST, format!("Collections are not available for {}", site.key())));
     }
-    let t = token_of(&cfg, site).await?;
+    let (t, view) = token_of(&cfg, &who, site).await?;
     let col = b.collection.ok_or((StatusCode::BAD_REQUEST, "missing collection".into()))?;
     if !valid_id(&col) || !valid_id(&b.id) {
         return Err((StatusCode::BAD_REQUEST, "invalid id".into()));
@@ -213,7 +332,7 @@ async fn collect(State(cfg): State<Shared>, Json(b): Json<ActionBody>) -> ApiRes
     match provider(site).add_to_collection(&col, &b.id, &t).await {
         Ok(()) => log_info!("added {} {} to collection {col}", site.key(), b.id),
         Err(e) => {
-            let message = cfg.lock().await.scrub(&format!("{e:#}"));
+            let message = view.scrub(&format!("{e:#}"));
             log_warn!("add to collection failed on {} {}: {message}", site.key(), b.id);
             return Err(err(message));
         }
@@ -237,8 +356,9 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> anyhow::Result<T> + Sen
     tokio::task::spawn_blocking(f).await.map_err(err)?.map_err(lib_err)
 }
 
-async fn library_get() -> ApiResult {
-    Ok(Json(json!(blocking(library::load).await?)))
+async fn library_get(Extension(who): Extension<Who>) -> ApiResult {
+    let path = store_of(&who)?.library_path();
+    Ok(Json(json!(blocking(move || library::load_at(&path)).await?)))
 }
 
 #[derive(Deserialize)]
@@ -253,8 +373,9 @@ enum LibraryAction {
 }
 
 /// Applies one change and answers with the new lists of keys (the interface keeps the models it already has).
-async fn library_post(Json(a): Json<LibraryAction>) -> ApiResult {
-    let out = blocking(move || library::update(|l| {
+async fn library_post(Extension(who): Extension<Who>, Json(a): Json<LibraryAction>) -> ApiResult {
+    let path = store_of(&who)?.library_path();
+    let out = blocking(move || library::update_at(&path, |l| {
         match a {
             LibraryAction::Favorite { model, on } => {
                 let key = library::key_of(model.site, &model.id);
@@ -282,8 +403,9 @@ async fn library_post(Json(a): Json<LibraryAction>) -> ApiResult {
     Ok(Json(out))
 }
 
-async fn library_export() -> Result<Response, (StatusCode, String)> {
-    let body = serde_json::to_string_pretty(&blocking(library::load).await?).map_err(err)?;
+async fn library_export(Extension(who): Extension<Who>) -> Result<Response, (StatusCode, String)> {
+    let path = store_of(&who)?.library_path();
+    let body = serde_json::to_string_pretty(&blocking(move || library::load_at(&path)).await?).map_err(err)?;
     Ok((
         [
             (header::CONTENT_TYPE, "application/json".to_string()),
@@ -294,13 +416,408 @@ async fn library_export() -> Result<Response, (StatusCode, String)> {
         .into_response())
 }
 
+/// Search history and likes of the person.
+async fn profile_get(Extension(who): Extension<Who>) -> ApiResult {
+    let store = store_of(&who)?;
+    let p = blocking(move || store.load_profile()).await?;
+    Ok(Json(json!({ "history": p.history, "likes": p.likes })))
+}
+
+#[derive(Deserialize)]
+struct HistoryBody {
+    items: Vec<String>,
+}
+
+/// Replaces the person's search history by the list sent (cleaned and cut to 20).
+async fn history_set(Extension(who): Extension<Who>, Json(b): Json<HistoryBody>) -> ApiResult {
+    let store = store_of(&who)?;
+    let items = b.items;
+    let history = blocking(move || {
+        store.update_profile(|p| {
+            p.set_history(items);
+            Ok(p.history.clone())
+        })
+    })
+    .await?;
+    Ok(Json(json!({ "history": history })))
+}
+
+// ---------------------------------------------------------------------------------------------
+// First-start guide, accounts, network access (see admin.rs, access.rs).
+// ---------------------------------------------------------------------------------------------
+
+/// Hashing a password takes a moment on purpose: not on the async threads.
+async fn off_thread<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Result<T, (StatusCode, String)> {
+    tokio::task::spawn_blocking(f).await.map_err(err)
+}
+
+fn with_session(token: &str, body: Value) -> Response {
+    ([(header::SET_COOKIE, admin::set_cookie(token))], Json(body)).into_response()
+}
+
+fn login_failure(e: admin::LoginError) -> (StatusCode, String) {
+    match e {
+        admin::LoginError::Locked(s) => (StatusCode::TOO_MANY_REQUESTS, format!("too many attempts: try again in {s} seconds")),
+        admin::LoginError::Bad => (StatusCode::UNAUTHORIZED, "invalid user name or password".into()),
+    }
+}
+
+/// Who the visitor is and what the interface may show them.
+async fn admin_session(State(cfg): State<Shared>, Extension(who): Extension<Who>) -> Json<Value> {
+    let c = cfg.lock().await;
+    let accounts = !c.accounts.is_empty();
+    let guest_search = c.network.guest_search || (!accounts && net::bind_from_env() && !net::is_loopback_only());
+    let guest_ok = access::decide(access::Access::Search, &Identity::Guest, who.local, accounts, guest_search).is_ok();
+    let (user, role) = match &who.identity {
+        Identity::Account { username, role } => (Some(username.clone()), Some(role.key())),
+        _ => (None, None),
+    };
+    Json(json!({
+        "setup_done": c.setup_done,
+        "accounts": c.accounts.len(),
+        "admins": c.admin_count(),
+        "user": user,
+        "role": role,
+        "owner": who.identity == Identity::Owner,
+        "local": who.local,
+        "guest_ok": guest_ok,
+    }))
+}
+
+#[derive(Deserialize)]
+struct Credentials {
+    username: String,
+    password: String,
+}
+
+/// Creates the administrator account (only when there is none) and signs in.
+/// Creates an administrator account (only when there is none) and signs in. The first account of the computer takes over
+/// what its owner had before accounts existed: library, likes, history, connections to the sites.
+async fn admin_create(State(cfg): State<Shared>, Json(b): Json<Credentials>) -> Result<Response, (StatusCode, String)> {
+    let busy = || (StatusCode::CONFLICT, "an administrator account already exists".to_string());
+    if cfg.lock().await.admin_count() > 0 {
+        return Err(busy());
+    }
+    let username = b.username.trim().to_string();
+    let account = off_thread(move || admin::new_account(&username, &b.password, Role::Admin)).await?.map_err(|m| (StatusCode::BAD_REQUEST, m))?;
+    let token = admin::new_session(&account.username).map_err(err)?;
+    {
+        let mut c = cfg.lock().await;
+        if c.admin_count() > 0 {
+            return Err(busy());
+        }
+        if c.account(&account.username).is_some() {
+            return Err((StatusCode::CONFLICT, "this user name is already taken".into()));
+        }
+        if c.accounts.is_empty() {
+            Store::user(&account.username).and_then(|st| st.adopt(&Store::host()?, c.tokens.clone())).map_err(err)?;
+            c.tokens.clear();
+        }
+        c.accounts.push(account);
+        c.setup_done = true;
+        c.save().map_err(err)?;
+    }
+    log_info!("administrator account created");
+    Ok(with_session(&token, json!({ "ok": true })))
+}
+
+async fn admin_login(State(cfg): State<Shared>, Extension(who): Extension<Who>, headers: HeaderMap, Json(b): Json<Credentials>) -> Result<Response, (StatusCode, String)> {
+    let (account, none_yet) = {
+        let c = cfg.lock().await;
+        (c.account(&b.username).cloned(), c.accounts.is_empty())
+    };
+    if none_yet {
+        return Err((StatusCode::BAD_REQUEST, "there is no account yet".into()));
+    }
+    let (name, ip) = (b.username.clone(), who.ip);
+    let acc = account.clone();
+    let verdict = off_thread(move || admin::verify_account(acc.as_ref(), &name, &b.password, Some(ip))).await?;
+    match (verdict, account) {
+        (Ok(()), Some(a)) => {
+            if let Some(old) = cookie_token(&headers) {
+                admin::end_session(&old); // signing in again replaces the session this browser had
+            }
+            let token = admin::new_session(&a.username).map_err(err)?;
+            log_info!("{} signed in", a.username);
+            Ok(with_session(&token, json!({ "ok": true })))
+        }
+        (Err(e), _) => {
+            log_warn!("sign-in refused from {}", who.ip);
+            Err(login_failure(e))
+        }
+        (Ok(()), None) => Err(login_failure(admin::LoginError::Bad)),
+    }
+}
+
+async fn admin_logout(headers: HeaderMap) -> Response {
+    if let Some(t) = cookie_token(&headers) {
+        admin::end_session(&t);
+    }
+    ([(header::SET_COOKIE, admin::clear_cookie())], Json(json!({ "ok": true }))).into_response()
+}
+
+#[derive(Deserialize)]
+struct PasswordChange {
+    current: String,
+    new: String,
+}
+
+/// Needs a session (see admin::needs_admin) and the current password. Closes the other sessions.
+/// Changes the password of the signed-in account (needs the current one). Closes its other sessions.
+async fn admin_password(State(cfg): State<Shared>, Extension(who): Extension<Who>, headers: HeaderMap, Json(b): Json<PasswordChange>) -> ApiResult {
+    let Identity::Account { username, .. } = &who.identity else {
+        return Err((StatusCode::BAD_REQUEST, "there is no account".into()));
+    };
+    let account = cfg.lock().await.account(username).cloned().ok_or((StatusCode::UNAUTHORIZED, "login required".to_string()))?;
+    let (current, new, user, ip) = (b.current, b.new, account.username.clone(), who.ip);
+    let acc = account.clone();
+    off_thread(move || admin::verify_account(Some(&acc), &acc.username, &current, Some(ip))).await?.map_err(login_failure)?;
+    let role = account.role;
+    let updated = off_thread(move || admin::new_account(&user, &new, role)).await?.map_err(|m| (StatusCode::BAD_REQUEST, m))?;
+    {
+        let mut c = cfg.lock().await;
+        let a = c.accounts.iter_mut().find(|a| a.username.eq_ignore_ascii_case(&account.username)).ok_or((StatusCode::UNAUTHORIZED, "login required".to_string()))?;
+        a.hash = updated.hash;
+        c.save().map_err(err)?;
+    }
+    if let Some(t) = cookie_token(&headers) {
+        admin::end_other_sessions(&account.username, &t);
+    }
+    log_info!("{} changed their password", account.username);
+    Ok(Json(json!({ "ok": true })))
+}
+
+/// The first-start guide was finished or skipped.
+async fn setup_done(State(cfg): State<Shared>) -> ApiResult {
+    let mut c = cfg.lock().await;
+    if !c.setup_done {
+        c.setup_done = true;
+        c.save().map_err(err)?;
+    }
+    Ok(Json(json!({ "ok": true })))
+}
+
+#[derive(Deserialize)]
+struct ExportBody {
+    #[serde(default)]
+    secrets: bool,
+    #[serde(default)]
+    library: bool,
+    /// Needed to include the tokens when an administrator account exists
+    password: Option<String>,
+}
+
+async fn settings_export(State(cfg): State<Shared>, Extension(who): Extension<Who>, Json(b): Json<ExportBody>) -> ApiResult {
+    let global = cfg.lock().await.clone();
+    let store = store_of(&who)?;
+    let (own_tokens, person) = match &who.identity {
+        Identity::Account { username, .. } => {
+            let st = store.clone();
+            (blocking(move || st.load_profile()).await?.tokens, Some(username.clone()))
+        }
+        _ => (global.tokens.clone(), None),
+    };
+    if b.secrets {
+        if let Identity::Account { username, .. } = &who.identity {
+            let (acc, name, pw, ip) = (global.account(username).cloned(), username.clone(), b.password.unwrap_or_default(), who.ip);
+            off_thread(move || admin::verify_account(acc.as_ref(), &name, &pw, Some(ip))).await?.map_err(login_failure)?;
+        }
+    }
+    let lib = if b.library {
+        let path = store.library_path();
+        Some(blocking(move || library::load_at(&path)).await?)
+    } else {
+        None
+    };
+    log_info!("settings exported (tokens: {}, library: {})", b.secrets, b.library);
+    Ok(Json(export::build(&global, &own_tokens, person.as_deref(), who.identity.is_admin(), b.secrets, lib.as_ref())))
+}
+
+// ---- Accounts (administrators, from this computer)
+
+fn account_json(a: &Account) -> Value {
+    json!({ "username": a.username, "role": a.role.key(), "created": a.created })
+}
+
+async fn accounts_list(State(cfg): State<Shared>) -> ApiResult {
+    let c = cfg.lock().await;
+    Ok(Json(json!({ "accounts": c.accounts.iter().map(account_json).collect::<Vec<_>>() })))
+}
+
+#[derive(Deserialize)]
+struct NewAccount {
+    username: String,
+    password: String,
+    role: Role,
+}
+
+async fn accounts_add(State(cfg): State<Shared>, Extension(who): Extension<Who>, Json(b): Json<NewAccount>) -> ApiResult {
+    if who.identity == Identity::Owner {
+        return Err((StatusCode::BAD_REQUEST, "create the administrator account first".into()));
+    }
+    let username = b.username.trim().to_string();
+    if cfg.lock().await.account(&username).is_some() {
+        return Err((StatusCode::CONFLICT, "a user with this name already exists".into()));
+    }
+    let role = b.role;
+    let account = off_thread(move || admin::new_account(&username, &b.password, role)).await?.map_err(|m| (StatusCode::BAD_REQUEST, m))?;
+    let out = account_json(&account);
+    {
+        let mut c = cfg.lock().await;
+        if c.account(&account.username).is_some() {
+            return Err((StatusCode::CONFLICT, "a user with this name already exists".into()));
+        }
+        // (an account deleted with "keep the data" gets that data back if a new account takes the same name)
+        Store::user(&account.username).map_err(err)?;
+        c.accounts.push(account);
+        c.save().map_err(err)?;
+    }
+    log_info!("account created ({})", b.role.key());
+    Ok(Json(out))
+}
+
+#[derive(Deserialize)]
+struct AccountRef {
+    username: String,
+    #[serde(default)]
+    delete_data: bool,
+}
+
+async fn accounts_delete(State(cfg): State<Shared>, Extension(who): Extension<Who>, Json(b): Json<AccountRef>) -> ApiResult {
+    let name = {
+        let mut c = cfg.lock().await;
+        let target = c.account(&b.username).cloned().ok_or((StatusCode::BAD_REQUEST, "unknown account".to_string()))?;
+        if who.identity.username().is_some_and(|u| u.eq_ignore_ascii_case(&target.username)) {
+            return Err((StatusCode::BAD_REQUEST, "you cannot delete the account you are using".into()));
+        }
+        if target.role == Role::Admin && c.admin_count() <= 1 {
+            return Err((StatusCode::BAD_REQUEST, "this is the last administrator".into()));
+        }
+        c.accounts.retain(|a| !a.username.eq_ignore_ascii_case(&target.username));
+        c.save().map_err(err)?;
+        target.username
+    };
+    admin::end_user_sessions(&name);
+    if b.delete_data {
+        let n = name.clone();
+        blocking(move || Store::delete_user_data(&n)).await?;
+    }
+    log_info!("account deleted (data deleted: {})", b.delete_data);
+    Ok(Json(json!({ "ok": true })))
+}
+
+#[derive(Deserialize)]
+struct RoleBody {
+    username: String,
+    role: Role,
+}
+
+async fn accounts_role(State(cfg): State<Shared>, Json(b): Json<RoleBody>) -> ApiResult {
+    let mut c = cfg.lock().await;
+    let target = c.account(&b.username).cloned().ok_or((StatusCode::BAD_REQUEST, "unknown account".to_string()))?;
+    if target.role == Role::Admin && b.role == Role::User && c.admin_count() <= 1 {
+        return Err((StatusCode::BAD_REQUEST, "this is the last administrator".into()));
+    }
+    if let Some(a) = c.accounts.iter_mut().find(|a| a.username.eq_ignore_ascii_case(&target.username)) {
+        a.role = b.role;
+    }
+    c.save().map_err(err)?;
+    log_info!("an account is now {}", b.role.key());
+    Ok(Json(json!({ "ok": true })))
+}
+
+#[derive(Deserialize)]
+struct ResetBody {
+    username: String,
+    password: String,
+}
+
+/// An administrator sets a new password for another account (the person signs in again).
+async fn accounts_password(State(cfg): State<Shared>, Extension(who): Extension<Who>, Json(b): Json<ResetBody>) -> ApiResult {
+    let target = cfg.lock().await.account(&b.username).cloned().ok_or((StatusCode::BAD_REQUEST, "unknown account".to_string()))?;
+    if who.identity.username().is_some_and(|u| u.eq_ignore_ascii_case(&target.username)) {
+        return Err((StatusCode::BAD_REQUEST, "to change your own password, use \"Change the password\"".into()));
+    }
+    let (name, role, pw) = (target.username.clone(), target.role, b.password);
+    let updated = off_thread(move || admin::new_account(&name, &pw, role)).await?.map_err(|m| (StatusCode::BAD_REQUEST, m))?;
+    {
+        let mut c = cfg.lock().await;
+        if let Some(a) = c.accounts.iter_mut().find(|a| a.username.eq_ignore_ascii_case(&target.username)) {
+            a.hash = updated.hash;
+        }
+        c.save().map_err(err)?;
+    }
+    admin::end_user_sessions(&target.username);
+    log_info!("password of an account reset by an administrator");
+    Ok(Json(json!({ "ok": true })))
+}
+
+// ---- Network access (administrators, from this computer)
+
+async fn network_json(cfg: &Shared) -> Value {
+    let c = cfg.lock().await;
+    let n = &c.network;
+    let listening = !net::is_loopback_only();
+    let mut urls: Vec<String> = Vec::new();
+    if listening {
+        if let Some(ip) = net::primary_lan_ip() {
+            urls.push(format!("http://{ip}:{}", net::PORT));
+        }
+        urls.extend(n.extra_hosts.iter().map(|h| format!("http://{h}:{}", net::PORT)));
+    }
+    json!({
+        "lan": n.lan, "guest_search": n.guest_search, "extra_hosts": n.extra_hosts,
+        "listening": listening, "env_override": net::bind_from_env(), "urls": urls,
+        "has_admin": c.admin_count() > 0, "port": net::PORT,
+    })
+}
+
+async fn network_get(State(cfg): State<Shared>) -> ApiResult {
+    Ok(Json(network_json(&cfg).await))
+}
+
+#[derive(Deserialize)]
+struct NetworkBody {
+    lan: bool,
+    guest_search: bool,
+    #[serde(default)]
+    extra_hosts: Vec<String>,
+}
+
+/// Saves the network settings. Turning network access on or off makes the server listen again, right after this answer.
+async fn network_set(State(cfg): State<Shared>, Json(b): Json<NetworkBody>) -> ApiResult {
+    let hosts = net::clean_extra_hosts(&b.extra_hosts).map_err(|m| (StatusCode::BAD_REQUEST, m))?;
+    let changed_lan = {
+        let mut c = cfg.lock().await;
+        if b.lan && c.admin_count() == 0 {
+            return Err((StatusCode::BAD_REQUEST, "create an administrator account before opening the network".into()));
+        }
+        let changed = c.network.lan != b.lan;
+        c.network = crate::config::Network { lan: b.lan, guest_search: b.guest_search, extra_hosts: hosts };
+        c.save().map_err(err)?;
+        changed
+    };
+    net::set_lan(b.lan);
+    let restarting = changed_lan && !net::bind_from_env();
+    if restarting {
+        log_info!("network access {}", if b.lan { "turned on" } else { "turned off" });
+        tokio::spawn(async {
+            tokio::time::sleep(std::time::Duration::from_millis(400)).await; // after this answer has been sent
+            crate::app::request_rebind();
+        });
+    }
+    let mut out = network_json(&cfg).await;
+    out["restarting"] = json!(restarting);
+    Ok(Json(out))
+}
+
 /// Moment an OAuth login was started from the interface: a third-party page cannot
 /// slip its own authorization code into /callback unless the user has clicked "Connect".
-static OAUTH_PENDING: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+static OAUTH_PENDING: std::sync::Mutex<Option<(std::time::Instant, Option<String>)>> = std::sync::Mutex::new(None);
 
-async fn auth_thingiverse() -> Result<Redirect, (StatusCode, String)> {
+async fn auth_thingiverse(Extension(who): Extension<Who>) -> Result<Redirect, (StatusCode, String)> {
     let url = thingiverse::authorize_url().map_err(err)?;
-    *OAUTH_PENDING.lock().unwrap_or_else(|e| e.into_inner()) = Some(std::time::Instant::now());
+    *OAUTH_PENDING.lock().unwrap_or_else(|e| e.into_inner()) = Some((std::time::Instant::now(), who.identity.username().map(String::from)));
     Ok(Redirect::to(&url))
 }
 
@@ -311,23 +828,58 @@ struct CallbackParams {
 
 async fn callback(State(cfg): State<Shared>, Query(p): Query<CallbackParams>) -> Result<Redirect, (StatusCode, String)> {
     let pending = OAUTH_PENDING.lock().unwrap_or_else(|e| e.into_inner()).take();
-    if !pending.map_or(false, |t| t.elapsed() < std::time::Duration::from_secs(600)) {
+    let Some((started, user)) = pending.filter(|(t, _)| t.elapsed() < std::time::Duration::from_secs(600)) else {
         log_warn!("OAuth callback refused: no login in progress");
         return Err((StatusCode::FORBIDDEN, "no Thingiverse login in progress".into()));
-    }
+    };
+    let _ = started;
     let token = thingiverse::exchange_code(&p.code).await.map_err(|e| {
         log_warn!("Thingiverse OAuth failed: {e:#}");
         err(e)
     })?;
     log_info!("Thingiverse connected through OAuth");
-    let mut c = cfg.lock().await;
-    c.tokens.insert("thingiverse".into(), token);
-    c.save().map_err(err)?;
+    match user {
+        // the token goes to the account that started the login, not to whoever is signed in when the browser comes back
+        Some(name) => {
+            blocking(move || Store::user(&name)?.update_profile(|p| {
+                let _: () = drop(p.tokens.insert("thingiverse".into(), token));
+                Ok(())
+            })).await?;
+        }
+        None => {
+            let mut c = cfg.lock().await;
+            c.tokens.insert("thingiverse".into(), token);
+            c.save().map_err(err)?;
+        }
+    }
     Ok(Redirect::to("/#parametres"))
 }
 
 /// Site icons, built into the binary (replaceable: see web/icons/).
-async fn icon(Path(name): Path<String>) -> Result<([(header::HeaderName, &'static str); 1], &'static str), StatusCode> {
+const PAGE: &str = include_str!("../web/index.html");
+
+/// Fingerprint of the page: a browser that already has it is told "unchanged" instead of receiving about 130 KB again.
+static PAGE_ETAG: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+    let hash = PAGE.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3));
+    format!("\"{hash:016x}\"")
+});
+
+/// Does an `If-None-Match` header (a list of tags, possibly weak, or `*`) match this tag?
+fn etag_fresh(if_none_match: &str, etag: &str) -> bool {
+    if_none_match.split(',').map(|t| t.trim().trim_start_matches("W/")).any(|t| t == etag || t == "*")
+}
+
+/// The page contains nothing about anybody (everything personal is fetched after the sign-in), so it is the same for all.
+async fn index(headers: HeaderMap) -> Response {
+    let etag = PAGE_ETAG.as_str();
+    let tags = [(header::ETAG, etag.to_string()), (header::CACHE_CONTROL, "no-cache".to_string())];
+    if headers.get(header::IF_NONE_MATCH).and_then(|v| v.to_str().ok()).is_some_and(|v| etag_fresh(v, etag)) {
+        return (StatusCode::NOT_MODIFIED, tags).into_response();
+    }
+    (tags, Html(PAGE)).into_response()
+}
+
+async fn icon(Path(name): Path<String>) -> Result<([(header::HeaderName, &'static str); 2], &'static str), StatusCode> {
     let svg = match name.as_str() {
         "thingiverse.svg" => include_str!("../web/icons/thingiverse.svg"),
         "printables.svg" => include_str!("../web/icons/printables.svg"),
@@ -337,7 +889,7 @@ async fn icon(Path(name): Path<String>) -> Result<([(header::HeaderName, &'stati
         "myminifactory.svg" => include_str!("../web/icons/myminifactory.svg"),
         _ => return Err(StatusCode::NOT_FOUND),
     };
-    Ok(([(header::CONTENT_TYPE, "image/svg+xml")], svg))
+    Ok(([(header::CONTENT_TYPE, "image/svg+xml"), (header::CACHE_CONTROL, "public, max-age=86400")], svg))
 }
 
 fn browser_json(choice: Option<String>) -> Value {
@@ -432,14 +984,37 @@ struct LangBody {
 }
 
 /// Remembers the interface language (for the tray icon menu at the next start).
-async fn set_lang(State(cfg): State<Shared>, Json(b): Json<LangBody>) -> ApiResult {
+/// The language of the tray icon menu: a setting of the computer, changed by administrators only (the interface language
+/// of each person is kept by their browser).
+async fn set_lang(State(cfg): State<Shared>, Extension(who): Extension<Who>, Json(b): Json<LangBody>) -> ApiResult {
     if !["en", "fr", "de"].contains(&b.lang.as_str()) {
         return Err((StatusCode::BAD_REQUEST, "unsupported language".into()));
     }
-    let mut c = cfg.lock().await;
-    if c.lang.as_deref() != Some(b.lang.as_str()) {
-        c.lang = Some(b.lang);
-        c.save().map_err(err)?;
+    if who.identity.is_admin() {
+        let mut c = cfg.lock().await;
+        if c.lang.as_deref() != Some(b.lang.as_str()) {
+            c.lang = Some(b.lang);
+            c.save().map_err(err)?;
+        }
     }
     Ok(Json(json!({ "ok": true })))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn etag_matching() {
+        let tag = "\"abc\"";
+        assert!(etag_fresh("\"abc\"", tag) && etag_fresh("W/\"abc\"", tag) && etag_fresh("\"x\", \"abc\"", tag) && etag_fresh("*", tag));
+        assert!(!etag_fresh("\"abd\"", tag) && !etag_fresh("", tag) && !etag_fresh("abc", tag));
+    }
+
+    #[test]
+    fn page_tag_is_stable_and_quoted() {
+        let t = PAGE_ETAG.as_str();
+        assert!(t.starts_with('"') && t.ends_with('"') && t.len() == 18, "{t}");
+        assert_eq!(t, PAGE_ETAG.as_str());
+    }
 }

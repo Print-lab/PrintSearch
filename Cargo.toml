@@ -1,6 +1,6 @@
 [package]
 name = "printsearch"
-version = "0.3.5"
+version = "0.4.0"
 authors = ["Print-lab"]
 edition = "2021"
 description = "Recherche unifiée de modèles 3D (Thingiverse, Printables, MakerWorld, Thangs, Cults, MyMiniFactory)"
@@ -22,6 +22,8 @@ urlencoding = "2"
 axum = "0.7"
 headless_chrome = "1"
 open = "5"
+argon2 = "0.5"      # administrator password hashing (Argon2id)
+getrandom = "0.3"   # salts and session tokens
 
 [features]
 default = ["tray"]
@@ -57,3 +59,8 @@ assets = [
 
 # Évite que Cargo remonte chercher un Cargo.toml parent égaré
 [workspace]
+
+[profile.release]
+lto = "thin"        # smaller and faster binary, at the price of a longer build
+codegen-units = 1
+strip = true

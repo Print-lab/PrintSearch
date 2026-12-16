@@ -194,9 +194,49 @@ body.view-library .gear,body.view-library .stage,body.view-library main{display:
 .colrow:hover{background:var(--bg)}
 .colrow .cn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .colrow .cc{color:var(--muted);font-size:12px}
+
+/* ---------- First-start guide, administrator login ---------- */
+.wizard{position:fixed;inset:0;z-index:80;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto;animation:fade .3s}
+.wizard[hidden]{display:none}
+.wbox{width:min(580px,100%);background:var(--card);border:1px solid var(--line);border-radius:18px;padding:26px;box-shadow:0 20px 50px rgba(0,0,0,.14);animation:rise .5s var(--ease);margin:auto}
+.wbox h2{margin:0 0 8px;font-size:22px}
+.wbox p{margin:8px 0}
+.wsteps{display:flex;gap:6px;justify-content:center;margin-bottom:18px}
+.wdot{width:8px;height:8px;border-radius:99px;background:var(--line);transition:width .3s var(--ease),background-color .3s}
+.wdot.on{background:var(--accent);width:24px}
+.wfield{display:flex;flex-direction:column;gap:4px;margin:10px 0}
+.wfield label{font-size:13px;color:var(--muted)}
+.wfield input,.wfield select,.wbox select{padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--text);font-size:15px;outline:none}
+.wfield input:focus{border-color:var(--accent)}
+.werr{color:var(--bad);font-size:13px;min-height:1.3em;margin:6px 0 0}
+.wnav{display:flex;justify-content:space-between;align-items:center;margin-top:20px;gap:10px;flex-wrap:wrap}
+.wnav .right{display:flex;gap:10px;align-items:center;margin-left:auto}
+.wskip{background:none;border:none;color:var(--muted);text-decoration:underline;cursor:pointer;padding:6px;font-size:13px}
+.wskip:hover:not(:disabled){color:var(--text);transform:none;box-shadow:none}
+.wlist{list-style:none;padding:0;margin:12px 0}
+.wlist li{display:flex;gap:12px;padding:9px 0;align-items:flex-start}
+.wlist .ic{font-size:21px;width:28px;text-align:center;flex:none}
+.wsum{padding:10px 12px;border-radius:10px;background:var(--bg);margin:8px 0;font-size:14px}
+body.locked #settings,body.locked #advanced,body.locked #consoleView{visibility:hidden}
+.adminform{display:flex;flex-direction:column;max-width:360px}
+
+/* ---------- Accounts, network ---------- */
+.userbtn{right:112px;font-size:14px;padding:7px 12px}
+.userbtn[hidden]{display:none}
+.userbtn:hover:not(:disabled){transform:none}
+.accrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 0;border-top:1px solid var(--line)}
+.accrow:first-child{border-top:none}
+.accname{font-weight:600;margin-right:auto;overflow-wrap:anywhere}
+.rolebadge{font-size:11px;padding:2px 9px;border-radius:99px;border:1px solid var(--line);color:var(--muted)}
+.rolebadge.admin{border-color:var(--accent);color:var(--accent)}
+.accform{width:100%;display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:4px 0 2px}
+.accform input[type=password],.accform input[type=text],.accform select{padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--text);font-size:14px;outline:none}
+.warnbox{background:var(--bg);border:1px solid var(--line);border-left:4px solid #e0a800;border-radius:10px;padding:10px 12px;font-size:13px;margin:10px 0}
+.urlbox{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin:8px 0;font-family:ui-monospace,monospace;font-size:13px;overflow-wrap:anywhere}
 </style>
 </head>
 <body class="hero">
+<button id="userBtn" class="gear userbtn" type="button" hidden></button>
 <button id="libBtn" class="gear libbtn" type="button" data-i18n-title="library">★</button>
 <button id="gear" class="gear" type="button" data-i18n-title="settings">⚙</button>
 <header class="stage">
@@ -242,7 +282,7 @@ body.view-library .gear,body.view-library .stage,body.view-library main{display:
       </div>
       <p class="hint" style="margin-bottom:0" data-i18n="historyHint"></p>
     </div>
-    <div class="scard">
+    <div class="scard" data-need="admin">
       <div class="shead"><strong data-i18n="browserTitle"></strong><span class="state" id="browserState"></span></div>
       <p class="hint" data-i18n="browserHint"></p>
       <div class="srow">
@@ -252,7 +292,7 @@ body.view-library .gear,body.view-library .stage,body.view-library main{display:
       </div>
       <p class="hint" id="browserInfo" style="margin:10px 0 0;overflow-wrap:anywhere"></p>
     </div>
-    <div class="scard">
+    <div class="scard" data-need="admin">
       <div class="shead"><strong data-i18n="updatesTitle"></strong><span class="state" id="appVersion"></span></div>
       <div class="srow" style="margin-top:12px">
         <button type="button" id="updateCheck" data-i18n="updateCheck"></button>
@@ -261,16 +301,57 @@ body.view-library .gear,body.view-library .stage,body.view-library main{display:
       <div id="updateInfo" class="hint" style="margin:12px 0 0;overflow-wrap:anywhere"></div>
       <p class="hint" style="margin-bottom:0" data-i18n="updateHint"></p>
     </div>
-    <div class="scard">
+    <div class="scard" data-need="admin">
       <div class="shead"><strong data-i18n="appTitle"></strong></div>
       <p class="hint" data-i18n="appHint"></p>
       <div class="srow">
         <button type="button" id="quitApp" data-i18n="quitApp"></button>
+        <button type="button" id="guideBtn" data-i18n="guideReplay"></button>
       </div>
     </div>
-    <h3 data-i18n="connections"></h3>
-    <div id="siteSettings"></div>
-    <div class="scard">
+    <div class="scard" id="adminCard" data-need="person">
+      <div class="shead"><strong data-i18n="adminTitle"></strong><span class="state" id="adminState"></span></div>
+      <p class="hint" data-i18n="adminHint"></p>
+      <div id="adminBody"></div>
+    </div>
+    <div class="scard" id="exportCard" data-need="person">
+      <div class="shead"><strong data-i18n="exportTitle"></strong></div>
+      <p class="hint" data-i18n="exportHint"></p>
+      <div class="srow"><label class="site-opt"><input type="checkbox" id="expSecrets"> <span data-i18n="exportSecrets"></span></label></div>
+      <p class="hint" id="expWarn" hidden data-i18n="exportSecretsWarn"></p>
+      <div class="adminform" id="expPwRow" hidden><div class="wfield"><label for="expPw" data-i18n="wzPassword"></label><input type="password" id="expPw" autocomplete="current-password"></div></div>
+      <div class="srow"><label class="site-opt"><input type="checkbox" id="expLib"> <span data-i18n="exportLibrary"></span></label></div>
+      <div class="srow"><button type="button" class="primary" id="expBtn" data-i18n="exportBtn"></button></div>
+    </div>
+    <div class="scard" id="accountsCard" data-need="admin">
+      <div class="shead"><strong data-i18n="accTitle"></strong></div>
+      <p class="hint" data-i18n="accHint"></p>
+      <div id="accList"></div>
+      <div class="accform" id="accAddForm" style="margin-top:10px">
+        <strong style="width:100%" data-i18n="accNewTitle"></strong>
+        <input type="text" id="accUser" data-i18n-placeholder="wzUsername" autocomplete="off" spellcheck="false" maxlength="32">
+        <input type="password" id="accPw" data-i18n-placeholder="wzPassword" autocomplete="new-password" maxlength="128">
+        <select id="accRoleSel"><option value="user"></option><option value="admin"></option></select>
+        <button type="button" class="primary" id="accAddBtn" data-i18n="accAdd"></button>
+      </div>
+      <p class="werr" id="accErr" role="alert"></p>
+    </div>
+    <div class="scard" id="networkCard" data-need="admin">
+      <div class="shead"><strong data-i18n="netTitle"></strong><span class="state" id="netState"></span></div>
+      <p class="hint" data-i18n="netHint"></p>
+      <div class="srow"><label class="site-opt"><input type="checkbox" id="netLan"> <span data-i18n="netLan"></span></label></div>
+      <div class="warnbox" data-i18n="netWarn"></div>
+      <p class="hint" id="netNeedAdmin" hidden data-i18n="netNeedAdmin"></p>
+      <div class="srow"><label class="site-opt"><input type="checkbox" id="netGuest"> <span data-i18n="netGuest"></span></label></div>
+      <div class="wfield"><label for="netHosts" data-i18n="netHosts"></label><input type="text" id="netHosts" autocomplete="off" spellcheck="false" style="padding:9px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--text);outline:none"></div>
+      <p class="hint" data-i18n="netHostsHint"></p>
+      <div id="netUrls"></div>
+      <p class="hint" id="netEnv" hidden data-i18n="netEnv"></p>
+      <div class="srow"><button type="button" class="primary" id="netSave" data-i18n="netSave"></button></div>
+    </div>
+    <h3 data-i18n="connections" data-need="person"></h3>
+    <div id="siteSettings" data-need="person"></div>
+    <div class="scard" data-need="admin">
       <div class="shead"><strong data-i18n="advancedTitle"></strong></div>
       <p class="hint" data-i18n="advancedIntro"></p>
       <div class="srow"><button type="button" id="advancedBtn" data-i18n="advancedOpen"></button></div>
@@ -329,6 +410,19 @@ body.view-library .gear,body.view-library .stage,body.view-library main{display:
     <div class="srow"><input type="text" id="colNew" maxlength="60" data-i18n-placeholder="newCollectionPh" autocomplete="off"><button type="button" class="primary" id="colCreate" data-i18n="create"></button></div>
   </div>
 </div>
+<div id="wizard" class="wizard" hidden role="dialog" aria-modal="true" aria-labelledby="wzTitle">
+  <div class="wbox"><div class="wsteps" id="wzDots"></div><div id="wzBody"></div></div>
+</div>
+<div id="loginGate" class="modal" hidden style="z-index:90">
+  <div class="modalbox" role="dialog" aria-modal="true" aria-labelledby="gateTitle">
+    <div class="modalhead"><strong id="gateTitle" data-i18n="gateTitle"></strong></div>
+    <p class="hint" data-i18n="gateText"></p>
+    <div class="wfield"><label for="gateUser" data-i18n="wzUsername"></label><input type="text" id="gateUser" autocomplete="username" spellcheck="false"></div>
+    <div class="wfield"><label for="gatePw" data-i18n="wzPassword"></label><input type="password" id="gatePw" autocomplete="current-password"></div>
+    <p class="werr" id="gateErr" role="alert"></p>
+    <div class="srow"><button type="button" class="primary" id="gateOk" data-i18n="signIn"></button><button type="button" id="gateCancel"></button></div>
+  </div>
+</div>
 <div id="closed" class="closed" hidden>
   <h2 data-i18n="closedTitle" style="margin:0"></h2>
   <p class="meta" data-i18n="closedHint"></p>
@@ -353,7 +447,10 @@ function toast(t){
 async function api(path, opts){
   const r = await fetch(path, opts);
   const txt = await r.text();
-  if(!r.ok) throw new Error(txt || r.statusText);
+  if(!r.ok){
+    if(r.status === 401 && txt === 'login required'){ if(sess) sess.user = null; renderUserBtn(); openLoginGate(); throw new Error(tr('adminRequired')); }
+    throw new Error(txt || r.statusText);
+  }
   return txt ? JSON.parse(txt) : {};
 }
 const post = (p,b) => api(p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
@@ -420,6 +517,99 @@ const I18N = {
     paidP:"💰 Paid ({p})",
     toastLiked:"Liked ✓",
     toastAdded:"Added ✓",
+    gateGuest:"Continue without signing in",
+    userSignIn:"Sign in",
+    accTitle:"Accounts",
+    accHint:"Each account has its own favorites, collections, history, likes and connections to the sites. Administrators manage the accounts and the network access, from this computer only.",
+    accRoleAdmin:"Administrator",
+    accRoleUser:"User",
+    accYou:"you",
+    accMakeAdmin:"Make administrator",
+    accMakeUser:"Make normal user",
+    accReset:"Reset the password",
+    accDelete:"Delete",
+    accDeleteData:"Also delete their favorites, collections, history and connections",
+    accConfirm:"Confirm",
+    accNewTitle:"Add an account",
+    accRole:"Role",
+    accAdd:"Add the account",
+    accNewPw:"New password",
+    accSave:"Save",
+    toastAccAdded:"Account added ✓",
+    toastAccDeleted:"Account deleted",
+    toastAccRole:"Role changed ✓",
+    toastAccPw:"Password reset ✓ (the person signs in again)",
+    netTitle:"Network access",
+    netHint:"By default only this computer can open PrintSearch. You can let the other computers of your local network (phone, laptop…) use it, each with their own account.",
+    netLan:"Allow the other computers of my network to connect",
+    netWarn:"The connection is plain HTTP, without encryption: passwords and tokens can be read by anyone who can listen to your network. Use it on a network you trust (at home), never on public Wi-Fi. Administration (accounts, network, console) always stays on this computer.",
+    netNeedAdmin:"Create an administrator account first.",
+    netGuest:"Let them search without an account (nothing else: no favorites, no history)",
+    netHosts:"Other names for this computer (separated by commas)",
+    netHostsHint:"IP addresses of your network, “.local” names and plain host names work without anything here. Add a name only if you use another one (for example printbox.home.lan, or a Tailscale address).",
+    netSave:"Save",
+    netStateLan:"Open to the network",
+    netStateLocal:"This computer only",
+    netUrls:"Address to type on the other computers:",
+    netConfirm:"Open PrintSearch to the computers of your network?\n\nThe connection is not encrypted: do it only on a network you trust.",
+    toastNetSaved:"Network settings saved ✓",
+    netEnv:"The listening address is set by the PRINTSEARCH_BIND variable: this setting is saved but does not change it.",
+    netApplying:"Applying…",
+    wzWelcomeTitle:"Welcome to PrintSearch",
+    wzWelcomeText:"One search for Thingiverse, Printables, MakerWorld, Thangs, Cults and MyMiniFactory. This short guide takes a minute: it sets up your administrator account and shows where things are.",
+    wzLang:"Language",
+    wzNext:"Next",
+    wzBack:"Back",
+    wzSkipGuide:"Skip the guide",
+    wzSkipStep:"Skip for now",
+    wzAdminTitle:"Create the administrator account",
+    wzAdminText:"This first account is the administrator: it protects the settings, can add other accounts (each with its own favorites, collections, history and connections) and can open PrintSearch to your local network. Choose a user name and a password you will remember: it cannot be recovered, only reset from a terminal.",
+    wzUsername:"User name",
+    wzPassword:"Password",
+    wzConfirm:"Confirm the password",
+    wzShowPw:"Show the passwords",
+    wzCreate:"Create the account",
+    wzAdminDone:"The administrator account “{user}” is ready.",
+    wzTourTitle:"How it works",
+    wzTour1:"Search: type a few words; the results of all the sites are merged. Filters (price, likes, sort…) re-run the search for you.",
+    wzTour2:"★ Favorites: click the star on a model to keep it on this computer.",
+    wzTour3:"📁 Collections: file models in your own collections, then find everything in ★ My library (top right).",
+    wzTour4:"⚙ Settings: language, search browser, connections to your accounts, administrator account and export of all your settings.",
+    wzDoneTitle:"You are all set",
+    wzDoneText:"You can replay this guide at any time from the settings.",
+    wzSumAdmin:"Administrator account: “{user}”.",
+    wzSumNoAdmin:"No administrator account: the settings are open to anyone using this computer. You can create one in the settings.",
+    wzStart:"Start searching",
+    errUsername:"The user name must have 3 to 32 characters: letters, digits, “.”, “_” or “-”.",
+    errPwShort:"The password must have at least 8 characters.",
+    errPwSame:"The password must differ from the user name.",
+    errPwMatch:"The two passwords are not the same.",
+    gateTitle:"Sign in",
+    gateText:"Sign in to use your favorites, collections, history and connections.",
+    signIn:"Sign in",
+    signOut:"Sign out",
+    admCancel:"Cancel",
+    adminRequired:"Administrator login required.",
+    adminTitle:"My account",
+    adminHint:"Your password protects your favorites, history and connections. An administrator can reset it.",
+    admOff:"Not set",
+    adminNone:"No account yet: everything is open on this computer. Create the administrator account to protect the settings and to let other people have their own space.",
+    adminSignedIn:"Signed in as “{user}” ({role}).",
+    changePassword:"Change the password",
+    currentPassword:"Current password",
+    newPassword:"New password",
+    savePassword:"Save the password",
+    toastPwChanged:"Password changed ✓",
+    toastSignedOut:"Signed out",
+    toastAdminCreated:"Administrator account created ✓",
+    exportTitle:"Export the settings",
+    exportHint:"Saves a JSON file with your connected sites and your preferences (and, for an administrator, the application settings: search browser, network access, list of accounts). Passwords are never exported.",
+    exportSecrets:"Include the connection tokens (secret)",
+    exportSecretsWarn:"The file will contain the access tokens of your accounts: anyone who gets it can use them. Keep it private.",
+    exportLibrary:"Include my favorites and collections",
+    exportBtn:"Export (JSON)",
+    toastExported:"Settings exported ✓",
+    guideReplay:"Show the guide again",
     library:"My library",
     libraryTitle:"My library",
     favorites:"Favorites",
@@ -555,6 +745,99 @@ const I18N = {
     paidP:"💰 Payant ({p})",
     toastLiked:"Liké ✓",
     toastAdded:"Ajouté ✓",
+    gateGuest:"Continuer sans me connecter",
+    userSignIn:"Se connecter",
+    accTitle:"Comptes",
+    accHint:"Chaque compte a ses propres favoris, collections, historique, likes et connexions aux sites. Les administrateurs gèrent les comptes et l'accès réseau, depuis cet ordinateur uniquement.",
+    accRoleAdmin:"Administrateur",
+    accRoleUser:"Utilisateur",
+    accYou:"vous",
+    accMakeAdmin:"Passer administrateur",
+    accMakeUser:"Passer utilisateur simple",
+    accReset:"Réinitialiser le mot de passe",
+    accDelete:"Supprimer",
+    accDeleteData:"Supprimer aussi ses favoris, collections, historique et connexions",
+    accConfirm:"Confirmer",
+    accNewTitle:"Ajouter un compte",
+    accRole:"Rôle",
+    accAdd:"Ajouter le compte",
+    accNewPw:"Nouveau mot de passe",
+    accSave:"Enregistrer",
+    toastAccAdded:"Compte ajouté ✓",
+    toastAccDeleted:"Compte supprimé",
+    toastAccRole:"Rôle modifié ✓",
+    toastAccPw:"Mot de passe réinitialisé ✓ (la personne doit se reconnecter)",
+    netTitle:"Accès réseau",
+    netHint:"Par défaut, seul cet ordinateur peut ouvrir PrintSearch. Vous pouvez laisser les autres ordinateurs de votre réseau local (téléphone, portable…) l'utiliser, chacun avec son propre compte.",
+    netLan:"Autoriser les autres ordinateurs de mon réseau à se connecter",
+    netWarn:"La connexion est en HTTP simple, sans chiffrement : mots de passe et jetons peuvent être lus par quiconque peut écouter votre réseau. À utiliser sur un réseau de confiance (chez vous), jamais sur un Wi-Fi public. L'administration (comptes, réseau, console) reste toujours sur cet ordinateur.",
+    netNeedAdmin:"Créez d'abord un compte administrateur.",
+    netGuest:"Les laisser chercher sans compte (rien d'autre : pas de favoris, pas d'historique)",
+    netHosts:"Autres noms de cet ordinateur (séparés par des virgules)",
+    netHostsHint:"Les adresses IP de votre réseau, les noms « .local » et les noms simples fonctionnent sans rien ajouter ici. N'ajoutez un nom que si vous en utilisez un autre (par exemple printbox.home.lan, ou une adresse Tailscale).",
+    netSave:"Enregistrer",
+    netStateLan:"Ouvert au réseau",
+    netStateLocal:"Cet ordinateur uniquement",
+    netUrls:"Adresse à saisir sur les autres ordinateurs :",
+    netConfirm:"Ouvrir PrintSearch aux ordinateurs de votre réseau ?\n\nLa connexion n'est pas chiffrée : ne le faites que sur un réseau de confiance.",
+    toastNetSaved:"Réglages réseau enregistrés ✓",
+    netEnv:"L'adresse d'écoute est fixée par la variable PRINTSEARCH_BIND : ce réglage est enregistré mais ne la change pas.",
+    netApplying:"Application…",
+    wzWelcomeTitle:"Bienvenue dans PrintSearch",
+    wzWelcomeText:"Une seule recherche pour Thingiverse, Printables, MakerWorld, Thangs, Cults et MyMiniFactory. Ce petit guide prend une minute : il crée votre compte administrateur et montre où se trouvent les choses.",
+    wzLang:"Langue",
+    wzNext:"Suivant",
+    wzBack:"Retour",
+    wzSkipGuide:"Passer le guide",
+    wzSkipStep:"Passer pour l'instant",
+    wzAdminTitle:"Créer le compte administrateur",
+    wzAdminText:"Ce premier compte est l'administrateur : il protège les paramètres, peut ajouter d'autres comptes (chacun avec ses favoris, collections, historique et connexions) et peut ouvrir PrintSearch à votre réseau local. Choisissez un nom d'utilisateur et un mot de passe dont vous vous souviendrez : il ne peut pas être récupéré, seulement réinitialisé depuis un terminal.",
+    wzUsername:"Nom d'utilisateur",
+    wzPassword:"Mot de passe",
+    wzConfirm:"Confirmez le mot de passe",
+    wzShowPw:"Afficher les mots de passe",
+    wzCreate:"Créer le compte",
+    wzAdminDone:"Le compte administrateur « {user} » est prêt.",
+    wzTourTitle:"Comment ça marche",
+    wzTour1:"Recherche : tapez quelques mots ; les résultats de tous les sites sont réunis. Les filtres (prix, likes, tri…) relancent la recherche pour vous.",
+    wzTour2:"★ Favoris : cliquez sur l'étoile d'un modèle pour le garder sur cet ordinateur.",
+    wzTour3:"📁 Collections : rangez les modèles dans vos propres collections, puis retrouvez tout dans ★ Ma bibliothèque (en haut à droite).",
+    wzTour4:"⚙ Paramètres : langue, navigateur de recherche, connexions à vos comptes, compte administrateur et export de tous vos paramètres.",
+    wzDoneTitle:"Tout est prêt",
+    wzDoneText:"Vous pouvez rejouer ce guide à tout moment depuis les paramètres.",
+    wzSumAdmin:"Compte administrateur : « {user} ».",
+    wzSumNoAdmin:"Pas de compte administrateur : les paramètres sont ouverts à toute personne qui utilise cet ordinateur. Vous pouvez en créer un dans les paramètres.",
+    wzStart:"Commencer à chercher",
+    errUsername:"Le nom d'utilisateur doit avoir de 3 à 32 caractères : lettres, chiffres, « . », « _ » ou « - ».",
+    errPwShort:"Le mot de passe doit avoir au moins 8 caractères.",
+    errPwSame:"Le mot de passe doit être différent du nom d'utilisateur.",
+    errPwMatch:"Les deux mots de passe ne sont pas identiques.",
+    gateTitle:"Connexion",
+    gateText:"Connectez-vous pour utiliser vos favoris, collections, historique et connexions.",
+    signIn:"Se connecter",
+    signOut:"Se déconnecter",
+    admCancel:"Annuler",
+    adminRequired:"Connexion administrateur requise.",
+    adminTitle:"Mon compte",
+    adminHint:"Votre mot de passe protège vos favoris, votre historique et vos connexions. Un administrateur peut le réinitialiser.",
+    admOff:"Non défini",
+    adminNone:"Pas encore de compte : tout est ouvert sur cet ordinateur. Créez le compte administrateur pour protéger les paramètres et permettre à d'autres personnes d'avoir leur propre espace.",
+    adminSignedIn:"Connecté en tant que « {user} » ({role}).",
+    changePassword:"Changer le mot de passe",
+    currentPassword:"Mot de passe actuel",
+    newPassword:"Nouveau mot de passe",
+    savePassword:"Enregistrer le mot de passe",
+    toastPwChanged:"Mot de passe modifié ✓",
+    toastSignedOut:"Déconnecté",
+    toastAdminCreated:"Compte administrateur créé ✓",
+    exportTitle:"Exporter les paramètres",
+    exportHint:"Enregistre un fichier JSON avec vos sites connectés et vos préférences (et, pour un administrateur, les réglages de l'application : navigateur de recherche, accès réseau, liste des comptes). Les mots de passe ne sont jamais exportés.",
+    exportSecrets:"Inclure les jetons de connexion (secrets)",
+    exportSecretsWarn:"Le fichier contiendra les jetons d'accès de vos comptes : quiconque l'obtient peut les utiliser. Gardez-le privé.",
+    exportLibrary:"Inclure mes favoris et mes collections",
+    exportBtn:"Exporter (JSON)",
+    toastExported:"Paramètres exportés ✓",
+    guideReplay:"Revoir le guide",
     library:"Ma bibliothèque",
     libraryTitle:"Ma bibliothèque",
     favorites:"Favoris",
@@ -692,6 +975,99 @@ const I18N = {
     paidP:"💰 Kostenpflichtig ({p})",
     toastLiked:"Geliked ✓",
     toastAdded:"Hinzugefügt ✓",
+    gateGuest:"Ohne Anmeldung fortfahren",
+    userSignIn:"Anmelden",
+    accTitle:"Konten",
+    accHint:"Jedes Konto hat eigene Favoriten, Sammlungen, einen eigenen Verlauf, Likes und Verbindungen zu den Seiten. Administratoren verwalten Konten und Netzwerkzugriff, nur von diesem Computer aus.",
+    accRoleAdmin:"Administrator",
+    accRoleUser:"Benutzer",
+    accYou:"du",
+    accMakeAdmin:"Zum Administrator machen",
+    accMakeUser:"Zum normalen Benutzer machen",
+    accReset:"Passwort zurücksetzen",
+    accDelete:"Löschen",
+    accDeleteData:"Auch Favoriten, Sammlungen, Verlauf und Verbindungen löschen",
+    accConfirm:"Bestätigen",
+    accNewTitle:"Konto hinzufügen",
+    accRole:"Rolle",
+    accAdd:"Konto hinzufügen",
+    accNewPw:"Neues Passwort",
+    accSave:"Speichern",
+    toastAccAdded:"Konto hinzugefügt ✓",
+    toastAccDeleted:"Konto gelöscht",
+    toastAccRole:"Rolle geändert ✓",
+    toastAccPw:"Passwort zurückgesetzt ✓ (die Person meldet sich neu an)",
+    netTitle:"Netzwerkzugriff",
+    netHint:"Standardmäßig kann nur dieser Computer PrintSearch öffnen. Du kannst die anderen Computer deines lokalen Netzwerks (Handy, Laptop…) zulassen, jeden mit eigenem Konto.",
+    netLan:"Andere Computer in meinem Netzwerk dürfen sich verbinden",
+    netWarn:"Die Verbindung ist einfaches HTTP ohne Verschlüsselung: Passwörter und Tokens kann lesen, wer dein Netzwerk abhören kann. Nur in einem vertrauenswürdigen Netzwerk (zu Hause) verwenden, nie in öffentlichem WLAN. Die Verwaltung (Konten, Netzwerk, Konsole) bleibt immer auf diesem Computer.",
+    netNeedAdmin:"Erstelle zuerst ein Administratorkonto.",
+    netGuest:"Suche ohne Konto erlauben (sonst nichts: keine Favoriten, kein Verlauf)",
+    netHosts:"Weitere Namen dieses Computers (durch Kommas getrennt)",
+    netHostsHint:"IP-Adressen deines Netzwerks, „.local“-Namen und einfache Rechnernamen funktionieren ohne Eintrag. Ergänze einen Namen nur, wenn du einen anderen benutzt (z. B. printbox.home.lan oder eine Tailscale-Adresse).",
+    netSave:"Speichern",
+    netStateLan:"Für das Netzwerk geöffnet",
+    netStateLocal:"Nur dieser Computer",
+    netUrls:"Adresse für die anderen Computer:",
+    netConfirm:"PrintSearch für die Computer deines Netzwerks öffnen?\n\nDie Verbindung ist nicht verschlüsselt: Tu das nur in einem vertrauenswürdigen Netzwerk.",
+    toastNetSaved:"Netzwerkeinstellungen gespeichert ✓",
+    netEnv:"Die Abhöradresse wird durch die Variable PRINTSEARCH_BIND festgelegt: Diese Einstellung wird gespeichert, ändert sie aber nicht.",
+    netApplying:"Wird angewendet…",
+    wzWelcomeTitle:"Willkommen bei PrintSearch",
+    wzWelcomeText:"Eine Suche für Thingiverse, Printables, MakerWorld, Thangs, Cults und MyMiniFactory. Diese kurze Einführung dauert eine Minute: Sie richtet dein Administratorkonto ein und zeigt, wo alles ist.",
+    wzLang:"Sprache",
+    wzNext:"Weiter",
+    wzBack:"Zurück",
+    wzSkipGuide:"Einführung überspringen",
+    wzSkipStep:"Vorerst überspringen",
+    wzAdminTitle:"Administratorkonto erstellen",
+    wzAdminText:"Dieses erste Konto ist der Administrator: Es schützt die Einstellungen, kann weitere Konten hinzufügen (jedes mit eigenen Favoriten, Sammlungen, Verlauf und Verbindungen) und PrintSearch für dein lokales Netzwerk öffnen. Wähle einen Benutzernamen und ein Passwort, das du dir merkst: Es lässt sich nicht wiederherstellen, nur über ein Terminal zurücksetzen.",
+    wzUsername:"Benutzername",
+    wzPassword:"Passwort",
+    wzConfirm:"Passwort bestätigen",
+    wzShowPw:"Passwörter anzeigen",
+    wzCreate:"Konto erstellen",
+    wzAdminDone:"Das Administratorkonto „{user}“ ist bereit.",
+    wzTourTitle:"So funktioniert es",
+    wzTour1:"Suche: Tippe ein paar Wörter; die Ergebnisse aller Seiten werden zusammengeführt. Filter (Preis, Likes, Sortierung…) starten die Suche neu.",
+    wzTour2:"★ Favoriten: Klicke auf den Stern eines Modells, um es auf diesem Computer zu behalten.",
+    wzTour3:"📁 Sammlungen: Ordne Modelle in eigene Sammlungen ein und finde alles in ★ Meine Bibliothek (oben rechts).",
+    wzTour4:"⚙ Einstellungen: Sprache, Suchbrowser, Verbindungen zu deinen Konten, Administratorkonto und Export aller Einstellungen.",
+    wzDoneTitle:"Alles bereit",
+    wzDoneText:"Du kannst diese Einführung jederzeit in den Einstellungen erneut anzeigen.",
+    wzSumAdmin:"Administratorkonto: „{user}“.",
+    wzSumNoAdmin:"Kein Administratorkonto: Die Einstellungen stehen jeder Person offen, die diesen Computer benutzt. Du kannst in den Einstellungen eines erstellen.",
+    wzStart:"Mit der Suche beginnen",
+    errUsername:"Der Benutzername muss 3 bis 32 Zeichen haben: Buchstaben, Ziffern, „.“, „_“ oder „-“.",
+    errPwShort:"Das Passwort muss mindestens 8 Zeichen haben.",
+    errPwSame:"Das Passwort muss sich vom Benutzernamen unterscheiden.",
+    errPwMatch:"Die beiden Passwörter sind nicht gleich.",
+    gateTitle:"Anmelden",
+    gateText:"Melde dich an, um deine Favoriten, Sammlungen, deinen Verlauf und deine Verbindungen zu nutzen.",
+    signIn:"Anmelden",
+    signOut:"Abmelden",
+    admCancel:"Abbrechen",
+    adminRequired:"Administrator-Anmeldung erforderlich.",
+    adminTitle:"Mein Konto",
+    adminHint:"Dein Passwort schützt deine Favoriten, deinen Verlauf und deine Verbindungen. Ein Administrator kann es zurücksetzen.",
+    admOff:"Nicht festgelegt",
+    adminNone:"Noch kein Konto: Auf diesem Computer ist alles offen. Erstelle das Administratorkonto, um die Einstellungen zu schützen und anderen Personen einen eigenen Bereich zu geben.",
+    adminSignedIn:"Angemeldet als „{user}“ ({role}).",
+    changePassword:"Passwort ändern",
+    currentPassword:"Aktuelles Passwort",
+    newPassword:"Neues Passwort",
+    savePassword:"Passwort speichern",
+    toastPwChanged:"Passwort geändert ✓",
+    toastSignedOut:"Abgemeldet",
+    toastAdminCreated:"Administratorkonto erstellt ✓",
+    exportTitle:"Einstellungen exportieren",
+    exportHint:"Speichert eine JSON-Datei mit deinen verbundenen Seiten und deinen Einstellungen (und für Administratoren die Anwendungseinstellungen: Suchbrowser, Netzwerkzugriff, Kontenliste). Passwörter werden nie exportiert.",
+    exportSecrets:"Verbindungstokens einschließen (geheim)",
+    exportSecretsWarn:"Die Datei enthält die Zugangstokens deiner Konten: Wer sie erhält, kann sie nutzen. Halte sie privat.",
+    exportLibrary:"Meine Favoriten und Sammlungen einschließen",
+    exportBtn:"Exportieren (JSON)",
+    toastExported:"Einstellungen exportiert ✓",
+    guideReplay:"Einführung erneut anzeigen",
     library:"Meine Bibliothek",
     libraryTitle:"Meine Bibliothek",
     favorites:"Favoriten",
@@ -783,7 +1159,7 @@ const I18N = {
 };
 let lang = store.get('lang', 'en'); if(!I18N[lang]) lang = 'en';          // English by default
 let historyOn = store.get('historyOn', true);
-let searchHistory = store.get('history', []); if(!Array.isArray(searchHistory)) searchHistory = [];
+let searchHistory = [];                      // loaded from the server for a signed-in person (see loadProfile)
 let shown = [], statusKey = null, statusVars = {}, histIdx = -1;
 let updateAuto = store.get('updateAuto', true), lastUpdate = null, bannerShown = false;
 
@@ -804,6 +1180,9 @@ function applyLang(){
   if(shown.length && !document.querySelector('.skel')){ nodeCache.clear(); renderGrid(0); }
   if(document.body.classList.contains('view-settings')) renderSettings();
   if(document.body.classList.contains('view-library')) renderLibrary();
+  if(!$('#wizard').hidden) renderWizard();
+  renderUserBtn();
+  if(document.body.classList.contains('view-settings')) renderPeopleCards();   // (these cards ask the server: not worth it elsewhere)
   refreshLibUi();
   renderHist();
   renderUpdateInfo(); renderBanner();
@@ -840,13 +1219,15 @@ async function checkUpdate(manual){
 }
 
 // ---------- Search history ----------
+// The history belongs to the person: it is kept by the server, with their other data (nothing for a guest).
+function persistHistory(){ if(signedIn()) post('/api/history', {items: searchHistory}).catch(() => {}); }
 function saveHistory(q){
-  if(!historyOn) return;
+  if(!historyOn || !signedIn()) return;
   searchHistory = [q, ...searchHistory.filter(x => x.toLowerCase() !== q.toLowerCase())].slice(0, 20);
-  store.set('history', searchHistory);
+  persistHistory();
 }
-function removeHistory(q){ searchHistory = searchHistory.filter(x => x !== q); store.set('history', searchHistory); renderHist(); }
-function clearHistory(){ searchHistory = []; store.set('history', searchHistory); renderHist(); toast(tr('historyCleared')); }
+function removeHistory(q){ searchHistory = searchHistory.filter(x => x !== q); persistHistory(); renderHist(); }
+function clearHistory(){ searchHistory = []; persistHistory(); renderHist(); toast(tr('historyCleared')); }
 function histItems(){
   const q = $('#q').value.trim().toLowerCase();
   return searchHistory.filter(h => !q || h.toLowerCase().includes(q)).slice(0, 8);
@@ -898,7 +1279,7 @@ async function renderBrowser(){
 }
 
 async function renderSettings(){
-  renderBrowser();
+  if(adminHere()) renderBrowser();
   try{ connected = await api('/api/status'); }catch(e){ toast(e.message); return; }
   oauthOk = !!connected.thingiverse_oauth;
   $('#appVersion').textContent = tr('updateVersion',{v: connected.version || ''});
@@ -947,8 +1328,12 @@ function applyView(){
   document.body.classList.toggle('view-settings', inSettings);
   document.body.classList.toggle('view-advanced', inAdvanced);
   document.body.classList.toggle('view-console', inConsole);
+  const locked = (inSettings || inAdvanced || inConsole) && (sessPending || needsSignIn());
+  document.body.classList.toggle('locked', locked);
+  if(locked){ if(needsSignIn()) openLoginGate(); return; }       // pending: loadSession() calls applyView again
+  if((inAdvanced || inConsole) && !adminHere()){ location.hash = 'parametres'; return; }   // administration: administrators, on this computer
   if(inConsole) openConsole();
-  if(inSettings){ $('#langSel').value = lang; $('#histOn').checked = historyOn; $('#updateAuto').checked = updateAuto; renderUpdateInfo(); renderSettings(); }
+  if(inSettings){ $('#langSel').value = lang; $('#histOn').checked = historyOn; $('#updateAuto').checked = updateAuto; renderUpdateInfo(); renderSettings(); renderPeopleCards(); applyRoles(); }
 }
 window.addEventListener('hashchange', applyView);
 $('#gear').addEventListener('click', () => { location.hash = 'parametres'; });
@@ -1041,6 +1426,7 @@ function paintLibAdd(b){ b.textContent = libAddLabel(b.dataset.key); b.classList
 function refreshLibUi(){
   document.querySelectorAll('.star').forEach(paintStar);
   document.querySelectorAll('.libadd').forEach(paintLibAdd);
+  document.querySelectorAll('.likebtn').forEach(paintLike);
 }
 function pruneModels(){
   const used = new Set([...lib.favorites, ...lib.collections.flatMap(c => c.items)]);
@@ -1055,6 +1441,7 @@ function applyLib(next, saved){
   if(!$('#colModal').hidden) renderColModal();
 }
 async function loadLibrary(){
+  if(!signedIn()){ lib = {models:{}, favorites:[], collections:[]}; libOk = false; indexLib(); document.body.classList.add('nolib'); refreshLibUi(); return false; }
   try{ const d = await api('/api/library'); lib = {models: d.models || {}, favorites: d.favorites || [], collections: d.collections || []}; libOk = true; indexLib(); }
   catch(e){ libOk = false; }                    // e.g. a computer on the network: the library stays on the host
   document.body.classList.toggle('nolib', !libOk);
@@ -1135,6 +1522,276 @@ function renderLibrary(){
 $('#libFilter').addEventListener('input', e => { libFilter = e.target.value; libLimit = 60; renderLibrary(); });
 $('#libBtn').addEventListener('click', () => { location.hash = 'bibliotheque'; });
 
+// ---------- Accounts: sign-in, roles, first-start guide, network access ----------
+// sess: who is using the interface. user/role: the signed-in account. owner: no accounts exist yet (everything is open on this
+// computer, as before). local: the browser runs on the computer that runs PrintSearch (administration is reserved to it).
+let sess = null, sessPending = true;
+async function loadSession(){
+  try{ sess = await api('/api/admin/session'); }catch(e){ sess = null; }
+  sessPending = false; return sess;
+}
+const hasAccounts = () => !!(sess && sess.accounts > 0);
+const signedIn = () => !!(sess && (sess.user || sess.owner));        // has data of their own
+const isAdmin = () => !!(sess && (sess.owner || sess.role === 'admin'));
+const adminHere = () => isAdmin() && !!sess.local;
+const needsSignIn = () => !!(sess && hasAccounts() && !sess.user);
+const roleLabel = r => tr(r === 'admin' ? 'accRoleAdmin' : 'accRoleUser');
+const ACCOUNT_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{1,30}[A-Za-z0-9_-]$/;   // the server also refuses the names Windows reserves
+function validateAccount(u, p, p2){
+  if(!ACCOUNT_RE.test(u)) return tr('errUsername');
+  if([...p].length < 8) return tr('errPwShort');
+  if(p.toLowerCase() === u.toLowerCase()) return tr('errPwSame');
+  if(p2 !== undefined && p !== p2) return tr('errPwMatch');
+  return '';
+}
+
+// What belongs to the person: likes and search history (kept by the server), then the library
+let likesSet = new Set();
+const heartIcon = () => el('span',{class:'heart'},'♥');
+function paintLike(b){
+  const on = likesSet.has(b.dataset.key);
+  b.classList.toggle('liked', on);
+  b.replaceChildren(heartIcon(), ' ' + tr(on ? 'liked' : 'like'));
+}
+async function loadProfile(){
+  likesSet = new Set(); searchHistory = [];
+  if(!signedIn()) return;
+  try{
+    const p = await api('/api/profile');
+    likesSet = new Set(p.likes || []);
+    searchHistory = p.history || [];
+    if((sess.owner || sess.accounts === 1) && !searchHistory.length){          // one person only: the history this browser kept before moves to the server
+      const old = store.get('history', []);
+      if(Array.isArray(old) && old.length){ searchHistory = old.slice(0, 20); await post('/api/history', {items: searchHistory}); store.set('history', []); }
+    }
+  }catch(e){}
+}
+async function afterSession(){
+  await loadLibrary(); await loadProfile();
+  nodeCache.clear(); if(pages.length) renderGrid(0);
+  renderUserBtn(); applyRoles(); renderHist(); refreshLibUi();
+}
+
+// Parts of the settings page that only some people see
+function roleOk(need){
+  if(need === 'admin') return adminHere();
+  if(need === 'person') return signedIn();
+  return true;
+}
+function applyRoles(){ document.querySelectorAll('[data-need]').forEach(e => { e.hidden = !roleOk(e.dataset.need); }); }
+function renderUserBtn(){
+  const b = $('#userBtn');
+  if(!hasAccounts()){ b.hidden = true; return; }
+  b.hidden = false;
+  b.textContent = sess.user ? '👤 ' + sess.user : '🔑 ' + tr('userSignIn');
+  b.title = sess.user ? tr('adminSignedIn', {user: sess.user, role: roleLabel(sess.role)}) : tr('userSignIn');
+}
+$('#userBtn').addEventListener('click', () => { if(sess && sess.user) location.hash = 'parametres'; else openLoginGate(); });
+
+// Sign-in window: at the start when accounts exist, for the settings, and whenever the server says "login required"
+function openLoginGate(){
+  const locked = document.body.classList.contains('locked'), cancel = $('#gateCancel');
+  cancel.textContent = tr(locked ? 'admCancel' : 'gateGuest');
+  cancel.hidden = !(locked || (sess && sess.guest_ok));
+  $('#gateErr').textContent = ''; $('#gatePw').value = ''; $('#loginGate').hidden = false; $('#gateUser').focus();
+}
+function closeLoginGate(){ $('#loginGate').hidden = true; }
+async function submitGate(){
+  try{
+    await post('/api/admin/login', {username: $('#gateUser').value, password: $('#gatePw').value});
+    await loadSession(); closeLoginGate(); await afterSession(); applyView();
+  }catch(e){ $('#gateErr').textContent = e.message; $('#gatePw').select(); }
+}
+function cancelGate(){ closeLoginGate(); if(document.body.classList.contains('locked')) location.hash = ''; }
+$('#gateOk').addEventListener('click', submitGate);
+$('#gateCancel').addEventListener('click', cancelGate);
+for(const id of ['#gateUser', '#gatePw']) $(id).addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); submitGate(); } });
+document.addEventListener('keydown', e => { if(e.key === 'Escape' && !$('#loginGate').hidden && !$('#gateCancel').hidden) cancelGate(); });
+
+// "My account" card: create the first (administrator) account, change the password, sign out
+const adm = {changing: false};
+function accountFields(prefix, specs){
+  return specs.map(([id, key, type, ac]) => el('div',{class:'wfield'}, el('label',{for:prefix+id}, tr(key)),
+    el('input',{type, id:prefix+id, autocomplete:ac, spellcheck:'false', maxlength:'128'})));
+}
+function renderAccount(){
+  if(!signedIn()) return;
+  $('#adminState').textContent = sess.user ? '🔒 ' + roleLabel(sess.role) : '';
+  $('#expPwRow').hidden = !($('#expSecrets').checked && !!sess.user);
+  const body = $('#adminBody'), err = el('p',{class:'werr',role:'alert'});
+  if(sess.owner){
+    body.replaceChildren(el('div',{class:'adminform'}, el('p',{class:'hint'}, tr('adminNone')),
+      ...accountFields('adm', [['User','wzUsername','text','username'], ['Pw','wzPassword','password','new-password'], ['Pw2','wzConfirm','password','new-password']]), err,
+      el('div',{class:'srow'}, el('button',{type:'button',class:'primary',onclick:async()=>{
+        const u = $('#admUser').value.trim(), p = $('#admPw').value, m = validateAccount(u, p, $('#admPw2').value);
+        if(m){ err.textContent = m; return; }
+        try{ await post('/api/admin/create', {username:u, password:p}); await loadSession(); await afterSession(); renderAccount(); toast(tr('toastAdminCreated')); }
+        catch(e){ err.textContent = e.message; }
+      }}, tr('wzCreate')))));
+    return;
+  }
+  const rows = [el('p',{}, tr('adminSignedIn', {user: sess.user, role: roleLabel(sess.role)})),
+    el('div',{class:'srow'},
+      el('button',{type:'button',onclick:()=>{ adm.changing = !adm.changing; renderAccount(); }}, tr('changePassword')),
+      el('button',{type:'button',onclick:async()=>{
+        try{ await post('/api/admin/logout', {}); await loadSession(); await afterSession(); toast(tr('toastSignedOut')); location.hash = ''; if(needsSignIn()) openLoginGate(); }
+        catch(e){ toast(e.message); }
+      }}, tr('signOut')))];
+  if(adm.changing){
+    rows.push(el('div',{class:'adminform'},
+      ...accountFields('adm', [['Cur','currentPassword','password','current-password'], ['New','newPassword','password','new-password'], ['New2','wzConfirm','password','new-password']]), err,
+      el('div',{class:'srow'}, el('button',{type:'button',class:'primary',onclick:async()=>{
+        const n = $('#admNew').value, m = validateAccount(sess.user, n, $('#admNew2').value);
+        if(m){ err.textContent = m; return; }
+        try{ await post('/api/admin/password', {current: $('#admCur').value, new: n}); adm.changing = false; renderAccount(); toast(tr('toastPwChanged')); }
+        catch(e){ err.textContent = e.message; }
+      }}, tr('savePassword')))));
+  }
+  body.replaceChildren(...rows);
+}
+
+// The three cards of the settings page about people (each fetches what it shows)
+function renderPeopleCards(){ renderAccount(); renderAccounts(); renderNetwork(); }
+
+// Accounts card (administrators, on this computer)
+const accUi = {edit: null};                      // {user, mode: 'pw' | 'del'}
+async function renderAccounts(){
+  if(!adminHere() || !hasAccounts()) { $('#accList').replaceChildren(); return; }
+  let list; try{ list = (await api('/api/accounts')).accounts; }catch(e){ return; }
+  $('#accRoleSel').options[0].textContent = tr('accRoleUser'); $('#accRoleSel').options[1].textContent = tr('accRoleAdmin');
+  const refresh = () => renderAccounts();
+  const act = fn => async () => { try{ await fn(); }catch(e){ toast(e.message); } };
+  $('#accList').replaceChildren(...list.map(a => {
+    const me = a.username.toLowerCase() === (sess.user || '').toLowerCase();
+    const buttons = [
+      el('button',{type:'button',onclick:act(async()=>{ await post('/api/accounts/role', {username:a.username, role: a.role === 'admin' ? 'user' : 'admin'}); toast(tr('toastAccRole')); refresh(); })}, tr(a.role === 'admin' ? 'accMakeUser' : 'accMakeAdmin'))];
+    if(!me) buttons.push(
+      el('button',{type:'button',onclick:()=>{ accUi.edit = {user:a.username, mode:'pw'}; refresh(); }}, tr('accReset')),
+      el('button',{type:'button',onclick:()=>{ accUi.edit = {user:a.username, mode:'del'}; refresh(); }}, tr('accDelete')));
+    const row = [el('span',{class:'accname'}, a.username + (me ? ` (${tr('accYou')})` : '')), el('span',{class:'rolebadge ' + a.role}, roleLabel(a.role)), ...buttons];
+    if(accUi.edit && accUi.edit.user === a.username){
+      const cancel = el('button',{type:'button',onclick:()=>{ accUi.edit = null; refresh(); }}, tr('admCancel'));
+      if(accUi.edit.mode === 'pw'){
+        const pw = el('input',{type:'password',autocomplete:'new-password',maxlength:'128',placeholder:tr('accNewPw')});
+        const save = act(async()=>{ const m = validateAccount(a.username, pw.value); if(m){ toast(m); return; }
+          await post('/api/accounts/password', {username:a.username, password:pw.value}); accUi.edit = null; toast(tr('toastAccPw')); refresh(); });
+        pw.addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); save(); } });
+        row.push(el('div',{class:'accform'}, pw, el('button',{type:'button',class:'primary',onclick:save}, tr('accSave')), cancel));
+      }else{
+        const data = el('input',{type:'checkbox'}); data.checked = true;
+        row.push(el('div',{class:'accform'}, el('label',{class:'site-opt'}, data, ' ' + tr('accDeleteData')),
+          el('button',{type:'button',class:'primary',onclick:act(async()=>{ await post('/api/accounts/delete', {username:a.username, delete_data:data.checked}); accUi.edit = null; toast(tr('toastAccDeleted')); refresh(); })}, tr('accConfirm')), cancel));
+      }
+    }
+    return el('div',{class:'accrow'}, ...row);
+  }));
+}
+$('#accAddBtn').addEventListener('click', async () => {
+  const u = $('#accUser').value.trim(), p = $('#accPw').value, m = validateAccount(u, p);
+  $('#accErr').textContent = m; if(m) return;
+  try{ await post('/api/accounts', {username:u, password:p, role:$('#accRoleSel').value}); $('#accUser').value = $('#accPw').value = ''; toast(tr('toastAccAdded')); renderAccounts(); }
+  catch(e){ $('#accErr').textContent = e.message; }
+});
+
+// Network access card (administrators, on this computer)
+let netWasOn = false;
+async function renderNetwork(){
+  if(!adminHere()) return;
+  let n; try{ n = await api('/api/network'); }catch(e){ return; }
+  netWasOn = n.lan;
+  $('#netLan').checked = n.lan; $('#netLan').disabled = !n.has_admin; $('#netNeedAdmin').hidden = n.has_admin;
+  $('#netGuest').checked = n.guest_search; $('#netHosts').value = n.extra_hosts.join(', ');
+  const st = $('#netState'); st.textContent = n.listening ? '🌐 ' + tr('netStateLan') : tr('netStateLocal'); st.classList.toggle('on', n.listening);
+  $('#netEnv').hidden = !n.env_override;
+  $('#netUrls').replaceChildren(...(n.urls.length ? [el('p',{class:'hint'}, tr('netUrls')), ...n.urls.map(u => el('div',{class:'urlbox'}, u))] : []));
+}
+$('#netSave').addEventListener('click', async () => {
+  const lan = $('#netLan').checked;
+  if(lan && !netWasOn && !confirm(tr('netConfirm'))) return;
+  try{
+    const r = await post('/api/network', {lan, guest_search: $('#netGuest').checked, extra_hosts: $('#netHosts').value.split(',').map(x => x.trim()).filter(Boolean)});
+    toast(tr(r.restarting ? 'netApplying' : 'toastNetSaved'));
+    setTimeout(renderNetwork, r.restarting ? 1800 : 0);
+  }catch(e){ toast(e.message); }
+});
+
+// Export of all the settings: the server's, plus the ones kept by this browser
+function downloadText(name, text){
+  const a = el('a',{href: URL.createObjectURL(new Blob([text],{type:'application/json'})), download: name});
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+$('#expSecrets').addEventListener('change', () => { $('#expWarn').hidden = !$('#expSecrets').checked; renderAccount(); });
+$('#expBtn').addEventListener('click', async () => {
+  try{
+    const d = await post('/api/settings/export', {secrets: $('#expSecrets').checked, library: $('#expLib').checked, password: $('#expPw').value});
+    d.ui = {language: lang, search_history_enabled: historyOn, automatic_update_check: updateAuto};
+    downloadText(`printsearch-settings-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(d, null, 2));
+    $('#expPw').value = ''; toast(tr('toastExported'));
+  }catch(e){ toast(e.message); }
+});
+
+// First-start guide
+const wz = {step: 0, user: '', pw: '', pw2: '', err: '', busy: false};
+const WZ_LAST = 3;
+function openWizard(step = 0){ Object.assign(wz, {step, err: '', busy: false}); renderWizard(); $('#wizard').hidden = false; }
+async function finishWizard(){
+  try{ await post('/api/admin/setup-done', {}); if(sess) sess.setup_done = true; }catch(e){}
+  $('#wizard').hidden = true; applyRoles(); if(location.hash === '') $('#q').focus();
+}
+function wzInput(id, key, type, prop, ac){
+  const input = el('input',{type, id, autocomplete:ac, spellcheck:'false', maxlength:'128'});
+  input.value = wz[prop];
+  input.addEventListener('input', () => { wz[prop] = input.value; });
+  input.addEventListener('keydown', e => { if(e.key === 'Enter'){ e.preventDefault(); wzCreateAccount(); } });
+  return el('div',{class:'wfield'}, el('label',{for:id}, tr(key)), input);
+}
+async function wzCreateAccount(){
+  const u = wz.user.trim(), m = validateAccount(u, wz.pw, wz.pw2);
+  if(m){ wz.err = m; renderWizard(); return; }
+  if(wz.busy) return; wz.busy = true;
+  try{ await post('/api/admin/create', {username:u, password:wz.pw}); await loadSession(); await afterSession(); Object.assign(wz, {pw:'', pw2:'', err:'', step: wz.step + 1}); }
+  catch(e){ wz.err = e.message; }
+  wz.busy = false; renderWizard();
+}
+function renderWizard(){
+  $('#wzDots').replaceChildren(...Array.from({length: WZ_LAST + 1}, (_, i) => el('span',{class:'wdot' + (i === wz.step ? ' on' : '')})));
+  const go = d => () => { wz.step += d; wz.err = ''; renderWizard(); };
+  const btn = (label, fn, primary) => el('button',{type:'button',class:primary ? 'primary' : '',onclick:fn}, label);
+  const skip = (label, fn) => el('button',{type:'button',class:'wskip',onclick:fn}, label);
+  const nav = (left, ...right) => el('div',{class:'wnav'}, left || el('span'), el('div',{class:'right'}, ...right));
+  const title = k => el('h2',{id:'wzTitle'}, tr(k));
+  let kids;
+  if(wz.step === 0){
+    const sel = el('select',{id:'wzLang'}, ...[['en','English'],['fr','Français'],['de','Deutsch']].map(([v, n]) => el('option',{value:v}, n)));
+    sel.value = lang; sel.addEventListener('change', () => setLang(sel.value));
+    kids = [title('wzWelcomeTitle'), el('p',{}, tr('wzWelcomeText')),
+      el('div',{class:'wfield'}, el('label',{for:'wzLang'}, tr('wzLang')), sel),
+      nav(skip(tr('wzSkipGuide'), finishWizard), btn(tr('wzNext'), go(1), true))];
+  }else if(wz.step === 1){
+    if(sess && sess.user){
+      kids = [title('wzAdminTitle'), el('div',{class:'wsum'}, '✓ ' + tr('wzAdminDone', {user: sess.user})),
+        nav(btn(tr('wzBack'), go(-1)), btn(tr('wzNext'), go(1), true))];
+    }else{
+      const show = el('input',{type:'checkbox',id:'wzShow'});
+      show.addEventListener('change', () => document.querySelectorAll('#wzPw,#wzPw2').forEach(i => { i.type = show.checked ? 'text' : 'password'; }));
+      kids = [title('wzAdminTitle'), el('p',{}, tr('wzAdminText')),
+        wzInput('wzUser', 'wzUsername', 'text', 'user', 'username'), wzInput('wzPw', 'wzPassword', 'password', 'pw', 'new-password'), wzInput('wzPw2', 'wzConfirm', 'password', 'pw2', 'new-password'),
+        el('label',{class:'site-opt'}, show, ' ', tr('wzShowPw')), el('p',{class:'werr',role:'alert'}, wz.err),
+        nav(btn(tr('wzBack'), go(-1)), skip(tr('wzSkipStep'), go(1)), btn(tr('wzCreate'), wzCreateAccount, true))];
+    }
+  }else if(wz.step === 2){
+    kids = [title('wzTourTitle'), el('ul',{class:'wlist'}, ...[['🔎','wzTour1'],['★','wzTour2'],['📁','wzTour3'],['⚙','wzTour4']].map(([i, k]) =>
+        el('li',{}, el('span',{class:'ic'}, i), el('span',{}, tr(k))))),
+      nav(btn(tr('wzBack'), go(-1)), btn(tr('wzNext'), go(1), true))];
+  }else{
+    kids = [title('wzDoneTitle'), el('div',{class:'wsum'}, sess && sess.user ? '✓ ' + tr('wzSumAdmin', {user: sess.user}) : '⚠ ' + tr('wzSumNoAdmin')),
+      el('p',{}, tr('wzDoneText')), nav(btn(tr('wzBack'), go(-1)), btn(tr('wzStart'), finishWizard, true))];
+  }
+  $('#wzBody').replaceChildren(...kids);
+  if(wz.step === 1){ const f = $('#wzUser') || null; if(f && !wz.user) f.focus(); }
+}
+$('#guideBtn').addEventListener('click', () => { location.hash = ''; openWizard(0); });
+
 function card(m, i, inCollection){
   const stats = [m.likes!=null?`♥ ${m.likes}`:null, m.downloads!=null?`⬇ ${m.downloads}`:null].filter(Boolean).join('  ');
   const wrap = el('div',{class:'thumbwrap'});
@@ -1160,12 +1817,12 @@ function card(m, i, inCollection){
   }}, '✕ ' + tr('removeFromCollection'));
 
   const can = CAPS[m.site] || {};
-  const heart = () => el('span',{class:'heart'},'♥');
-  const likeBtn = el('button',{onclick:async ev=>{
+  const likeBtn = el('button',{class:'likebtn','data-key':key,onclick:async ev=>{
     const b = ev.currentTarget;
-    try{ await post('/api/like',{site:m.site,id:m.id}); b.classList.add('liked'); b.replaceChildren(heart(),' '+tr('liked')); toast(tr('toastLiked')); }
+    try{ await post('/api/like',{site:m.site,id:m.id}); likesSet.add(key); paintLike(b); toast(tr('toastLiked')); }
     catch(e){ b.classList.add('shake'); setTimeout(()=>b.classList.remove('shake'),400); toast(e.message); }
-  }}, heart(), ' '+tr('like'));
+  }});
+  paintLike(likeBtn);
   const colBtn = el('button',{onclick:async ()=>{
     const c = prompt(tr('promptCollection')); if(!c) return;
     try{ await post('/api/collect',{site:m.site,id:m.id,collection:c}); toast(tr('toastAdded')); }catch(e){ toast(e.message) }
@@ -1351,8 +2008,13 @@ $('#browserSave').addEventListener('click', async () => {
 applyLang();
 post('/api/lang', {lang}).catch(() => {});   // the application thus knows the language from the very first launch
 buildSiteFilters();
-loadLibrary();
 applyView();
+loadSession().then(async () => {
+  await afterSession();
+  applyView();
+  if(sess && sess.local && sess.accounts === 0 && !sess.setup_done) openWizard();
+  else if(needsSignIn()) openLoginGate();
+});
 renderHist();
 if(updateAuto) setTimeout(() => checkUpdate(false), 2500);   // discreet: after start-up
 </script>

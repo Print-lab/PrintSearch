@@ -16,6 +16,7 @@ Une petite application Rust avec une interface web locale et un mode ligne de co
 - Recherche en parallèle sur **Thingiverse, Printables, MakerWorld, Thangs, Cults et MyMiniFactory** ; les résultats sont entrelacés par site et s'affichent dès que chaque site répond (un site lent ne retarde jamais les autres).
 - Filtres : **sites, prix (gratuit / payant), tri (pertinence / likes / téléchargements), likes minimum, téléchargements minimum, résultats par site**. Changer un filtre relance la recherche automatiquement.
 - **Charger plus de résultats** (pagination) et petit cache pour que les recherches répétées soient rapides.
+- **Comptes pour plusieurs personnes** (utilisateurs simples ou administrateurs), chacun avec ses favoris, collections, historique, likes et connexions, et un **accès depuis votre réseau local** facultatif (voir [Premier démarrage, comptes et accès réseau](#premier-démarrage-comptes-et-accès-réseau)).
 - **Favoris (★) et collections à vous**, enregistrés en local : mettez une étoile à un modèle ou rangez-le dans une ou plusieurs collections depuis sa carte, puis retrouvez tout dans **★ Ma bibliothèque** (voir [Favoris et collections](#favoris-et-collections)).
 - **Like** et **ajout à une collection Thingiverse en ligne** depuis les cartes de résultats (voir [fonctionnalités par site](#fonctionnalités-par-site)).
 - **Historique de recherche** sous la barre de recherche (désactivable) et **choix de la langue** (anglais par défaut ; français et allemand disponibles).
@@ -73,6 +74,28 @@ cargo build --release --target x86_64-pc-windows-gnu
 
 L'icône est intégrée avec `windres` (fourni par `mingw-w64`) ; s'il manque, la compilation réussit quand même, simplement sans icône (un avertissement s'affiche).
 
+### Paquets compilés sur GitHub (releases)
+
+Le dépôt contient un workflow **GitHub Actions**, `.github/workflows/build.yml`, pour publier une version sans avoir trois ordinateurs. À chaque push sur `main` et à chaque pull request, il lance les tests sous Linux, macOS et Windows (les tests Windows ne bloquent pas encore le reste) et construit les paquets ; on les télécharge depuis la page de l'exécution, onglet **Actions**. Quand vous poussez une étiquette, il crée aussi la **release GitHub** :
+
+```bash
+git tag v0.4.0 && git push origin v0.4.0     # l'étiquette doit correspondre à la version de Cargo.toml
+```
+
+| Fichier de la release | Pour |
+|---|---|
+| `printsearch_<version>-1_amd64.deb` | Debian, Ubuntu et dérivés (compilé sous Ubuntu 22.04 : s'installe aussi sous Debian 12 et plus récent) |
+| `printsearch-<version>-linux-x86_64.tar.gz` | les autres distributions Linux (le binaire, le lanceur et l'icône) |
+| `printsearch-<version>-windows-x86_64.zip` | Windows 10 et plus récent : `printsearch.exe` avec son icône |
+| `printsearch-<version>-macos-universal.tar.gz` | macOS 11 et plus récent, Apple Silicon et Intel |
+| `SHA256SUMS-*.txt` | sommes de contrôle |
+
+Les notes de version sont tirées de la section de `CHANGELOG.md` et `CHANGELOG.fr.md` qui porte le numéro de la version : écrivez le changelog **avant** de poser l'étiquette.
+
+### macOS
+
+Il n'y a pas d'installateur : sous macOS, PrintSearch est un programme lancé depuis le terminal (pas d'icône de barre d'état), et il a besoin de Chrome, Chromium, Edge ou Brave pour les sites sans API. Sur un Mac, `cargo build --release` fonctionne comme sous Linux. Le binaire de la release est signé « ad hoc » (Apple Silicon refuse les programmes non signés) mais pas notarisé par Apple : macOS le bloque donc au premier lancement s'il a été téléchargé avec un navigateur. Clic droit → *Ouvrir*, ou `xattr -d com.apple.quarantine ./printsearch`.
+
 ## Mise à jour
 
 **⚙ Paramètres → Mises à jour → Rechercher des mises à jour** (ou `printsearch update`) compare votre version à la dernière version publiée sur GitHub. Par défaut, l'application vérifie aussi une fois au démarrage et affiche une petite notification si une version plus récente existe ; décochez *Vérifier automatiquement au démarrage* pour le désactiver. **Rien n'est téléchargé ni installé à votre place** ; pour mettre à jour :
@@ -110,6 +133,34 @@ Tapez une recherche et validez avec Entrée. Les filtres sont sous la barre de r
 - La langue du menu suit celle de l'interface, appliquée au prochain démarrage.
 - Pour compiler sans icône (programme de terminal uniquement) : `cargo build --release --no-default-features`.
 
+### Premier démarrage, comptes et accès réseau
+
+La première fois que PrintSearch s'ouvre, un court **guide** (français, anglais ou allemand) vous accueille, vous demande de créer le premier compte — l'**administrateur** (un nom d'utilisateur et un mot de passe d'au moins 8 caractères) — et montre où se trouvent les choses. Vous pouvez passer le guide, ou seulement le compte (tout reste alors ouvert sur votre ordinateur, comme avant), et rejouer le guide depuis les paramètres.
+
+**Comptes.** Un administrateur ajoute des comptes dans *Paramètres → Comptes* : des **utilisateurs simples** et d'autres **administrateurs**. Chaque compte a ses **propres** favoris et collections, historique de recherche, likes et connexions aux sites (son propre jeton Thingiverse, etc.) : les comptes ne voient jamais les données des autres. Le premier compte reprend ce que vous aviez avant les comptes (bibliothèque, historique, likes, connexions). La recherche sans compte n'est possible que sur l'ordinateur lui-même (et, si vous l'autorisez, depuis le réseau : voir plus bas).
+
+| | Invité (non connecté) | Utilisateur | Administrateur |
+|---|---|---|---|
+| Recherche | sur l'ordinateur ; depuis le réseau seulement si autorisé | oui | oui |
+| Favoris, collections, historique, likes, connexions personnelles, mot de passe et export | non | oui | oui |
+| Comptes, accès réseau, navigateur de recherche, console, journaux, réglages de l'application | non | non | oui, **uniquement sur l'ordinateur qui exécute PrintSearch** |
+
+On ne peut pas supprimer ni rétrograder le dernier administrateur, ni supprimer le compte qu'on utilise. La suppression d'un compte peut aussi effacer ses données (si vous les gardez, un nouveau compte du même nom les retrouve). Un administrateur peut réinitialiser le mot de passe d'un autre compte (la personne se reconnecte) ; personne ne peut lire un mot de passe.
+
+**Accès réseau** (*Paramètres → Accès réseau*, administrateurs, sur l'ordinateur lui-même). Désactivé par défaut : seul cet ordinateur peut ouvrir PrintSearch. Activez-le pour laisser les autres ordinateurs de votre réseau local (téléphone, portable…) l'utiliser **avec leur propre compte** ; le changement s'applique tout de suite, sans redémarrage. La page affiche l'adresse à saisir sur les autres ordinateurs (par exemple `http://192.168.1.20:8787`). Outre les adresses IP des réseaux privés, les noms « .local » et les noms simples, vous pouvez ajouter d'autres noms (par exemple une adresse Tailscale). Vous pouvez aussi laisser le réseau **chercher sans compte** (rien d'autre).
+
+- **La connexion est en HTTP simple, sans chiffrement.** Mots de passe et jetons circulent en clair sur votre réseau : à utiliser chez vous ou sur un autre réseau de confiance, jamais sur un Wi-Fi public. Pour plus large, placez PrintSearch derrière un proxy inverse qui fournit le HTTPS.
+- **L'administration ne passe jamais par le réseau** : comptes, réglage réseau, navigateur de recherche, console, journaux et connexion OAuth sont refusés aux autres ordinateurs, même aux administrateurs. Utilisez l'ordinateur qui exécute PrintSearch (attention : l'ouvrir avec sa propre adresse réseau compte comme « un autre ordinateur » ; utilisez `localhost`).
+- Seules les requêtes adressées à vos propres noms sont acceptées, ce qui empêche des pages web d'autres sites d'atteindre PrintSearch via votre navigateur (« DNS rebinding ») ; les noms publics doivent être ajoutés explicitement.
+- **Ce que le mot de passe protège :** les autres personnes du même ordinateur ou du même réseau. Il ne remplace pas la protection de vos fichiers par le système : qui peut lire `config.json` et le dossier `users` peut lire les jetons qu'ils contiennent.
+- **Comment c'est conservé :** les mots de passe ne sont enregistrés que sous forme d'empreintes Argon2id ; une connexion donne une session aléatoire gardée en mémoire (2 heures sans activité, 12 heures au plus, fermée à la déconnexion, à la suppression du compte, à la réinitialisation de son mot de passe ou au redémarrage). Après 5 mots de passe erronés pour un compte (15 depuis une même adresse), la connexion fait une pause de 30 secondes, puis plus longue (jusqu'à 15 minutes) : quelqu'un qui devine sans arrêt un nom peut donc bloquer brièvement ce compte.
+- **Mot de passe administrateur perdu :** il ne peut pas être récupéré. Arrêtez PrintSearch (`printsearch quit`) et lancez `printsearch admin reset` : cela supprime les comptes administrateurs (les comptes simples et les données de chacun sont conservés) et désactive l'accès réseau ; créez ensuite un nouvel administrateur dans les paramètres. `printsearch admin status` liste les comptes.
+- `PRINTSEARCH_BIND` (une adresse) l'emporte toujours sur le réglage réseau, pour qui exécute PrintSearch sur un serveur.
+
+### Exporter les paramètres
+
+*Paramètres → Exporter les paramètres* enregistre un fichier JSON avec **vos** sites connectés, le nom et le rôle de votre compte, et les préférences gardées par votre navigateur (langue, historique activé ou non, vérification automatique des mises à jour) ; pour un administrateur, il contient aussi les réglages de l'application (navigateur de recherche, accès réseau, liste des comptes avec leurs rôles). Deux options : **inclure les jetons de connexion** (secret : le fichier permet à quiconque d'utiliser vos comptes ; il demande donc votre mot de passe, vous avertit et, sous Linux et macOS, n'est lisible que par vous quand il est écrit depuis le terminal) et **inclure mes favoris et mes collections**. Aucun mot de passe ni empreinte de mot de passe, ni l'historique de recherche, n'est jamais exporté. Depuis un terminal : `printsearch settings export [chemin] [--secrets] [--library] [--user NOM]`. Il n'y a pas encore d'import : pour restaurer, recopiez les valeurs à la main.
+
 ### Favoris et collections
 
 Chaque carte de résultat a une **étoile ☆** (un clic garde le modèle dans vos favoris, un second le retire) et un bouton **📁 Mes collections** qui ouvre une petite fenêtre pour cocher les collections du modèle ou en créer une nouvelle au passage. Le **bouton ★ en haut à droite** (à côté de ⚙) ouvre **Ma bibliothèque** : un onglet pour les favoris et un par collection, un champ de filtre, et renommer / supprimer pour les collections. *Exporter (JSON)* enregistre une copie de l'ensemble.
@@ -136,6 +187,9 @@ printsearch like thingiverse 763622
 printsearch collect thingiverse <ID_COLLECTION> 763622
 
 printsearch favorites                              # vos favoris locaux (★)
+printsearch settings export --library              # exporter les paramètres (--secrets pour les jetons)
+printsearch admin status                           # les comptes et le réglage réseau
+printsearch favorites --user ann                   # les favoris d'un compte (obligatoire avec plusieurs comptes)
 printsearch collections show "Vases"               # modèles d'une de vos collections locales
 printsearch update                                 # vérifie sur GitHub s'il existe une version plus récente
 printsearch status                                 # version, navigateur, connexions, emplacement du journal
@@ -316,6 +370,7 @@ Quand une valeur est inconnue (par exemple les likes sur MakerWorld), les filtre
 
 ```
 src/main.rs            CLI (clap) et point d'entrée
+.github/workflows/     GitHub Actions : tests, paquets (Linux, Windows, macOS), releases
 src/app.rs             cycle de vie : instance unique, thread du serveur, icône, arrêt propre
 src/tray.rs            icône de la barre d'état / zone de notification (Windows, Linux)
 src/commands.rs        commandes partagées par le terminal et la console intégrée
@@ -326,6 +381,10 @@ src/browser.rs         lecteur de pages sans interface (détection, instance par
 src/providers/         un fichier par site (Thingiverse, Printables, MakerWorld) + web.rs (Thangs, Cults, MyMiniFactory)
 src/config.rs          stockage des jetons
 src/library.rs         favoris et collections locaux (library.json)
+src/admin.rs           comptes, mots de passe, sessions, frein de connexion
+src/access.rs          qui peut faire quoi (invité, utilisateur, administrateur ; ici ou sur le réseau)
+src/profile.rs         les données propres à chaque personne (historique, likes, connexions)
+src/export.rs          export des paramètres
 web/index.html         tout le front-end (intégré au binaire)
 web/icons/             icônes des sites (à remplacer puis recompiler)
 packaging/             lanceur .desktop et icône pour le .deb

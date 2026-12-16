@@ -1,7 +1,8 @@
 //! Application commands. The same commands are used:
 //!  - in a terminal: `printsearch search "vase" --price free`
 //!  - in the console built into the web interface ("Console" page).
-use crate::config::Config;
+use crate::config::{Config, Role};
+use crate::profile::Store;
 use crate::log::{self, log_info, Level};
 use crate::library::{self, Library};
 use crate::providers::{provider, valid_id, Model, Site};
@@ -90,18 +91,59 @@ pub enum Cmd {
     },
     /// List your local favourites (the ★ in the web interface), or remove one: `favorites`, `favorites remove <site> <id>`
     Favorites {
+        /// Whose favourites (needed when there are several accounts: see `admin status`)
+        #[arg(long, global = true)]
+        user: Option<String>,
         #[command(subcommand)]
         action: Option<FavAction>,
     },
     /// Manage your local collections: `collections`, `collections show <name>`, `new`, `rename`, `delete`, `remove`, `export`
     Collections {
+        /// Whose collections (needed when there are several accounts: see `admin status`)
+        #[arg(long, global = true)]
+        user: Option<String>,
         #[command(subcommand)]
         action: Option<ColAction>,
+    },
+    /// Accounts: `admin status` (who exists), `admin reset` (lost administrator password: stop PrintSearch first)
+    Admin {
+        #[command(subcommand)]
+        action: AdminAction,
+    },
+    /// Settings: `settings export [path] [--secrets] [--library]`
+    Settings {
+        #[command(subcommand)]
+        action: SettingsAction,
     },
     /// Show the version, browser, connections and log location
     Status,
     /// Close the running PrintSearch
     Quit,
+}
+
+#[derive(Subcommand)]
+pub enum AdminAction {
+    /// List the accounts and the network setting
+    Status,
+    /// Remove every administrator account (normal accounts and everybody's data are kept; create a new administrator in the web interface). PrintSearch must be stopped.
+    Reset,
+}
+
+#[derive(Subcommand)]
+pub enum SettingsAction {
+    /// Write the settings to a JSON file (default: your Downloads folder). The connection tokens and the library are left out unless asked for.
+    Export {
+        path: Option<String>,
+        /// Include the connection tokens (secret: keep the file private)
+        #[arg(long)]
+        secrets: bool,
+        /// Include the favourites and collections
+        #[arg(long)]
+        library: bool,
+        /// Whose connections and library (needed when there are several accounts)
+        #[arg(long)]
+        user: Option<String>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -158,6 +200,31 @@ fn price_text(p: Option<f64>) -> String {
         Some(p) if p > 0.0 => format!("{p}"),
         Some(_) => "free".into(),
         None => "?".into(),
+    }
+}
+
+/// Writes a file; when it holds secrets, only its owner may read it (on Linux and macOS).
+fn write_private(path: &std::path::Path, body: &str, private: bool) -> std::io::Result<()> {
+    std::fs::write(path, body)?;
+    #[cfg(unix)]
+    if private {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
+    }
+    let _ = private;
+    Ok(())
+}
+
+/// Whose files a command works on: the account named by `--user`; the only account when there is just one; the computer's
+/// owner when there are no accounts yet.
+fn store_for(cfg: &Config, user: Option<&str>) -> Result<Store> {
+    match user {
+        Some(u) => Store::user(&cfg.account(u).with_context(|| format!("no account named {u:?} (see `admin status`)"))?.username),
+        None => match cfg.accounts.as_slice() {
+            [] => Store::host(),
+            [only] => Store::user(&only.username),
+            _ => bail!("several accounts exist: add --user <name> (see `admin status`)"),
+        },
     }
 }
 
@@ -291,15 +358,80 @@ pub async fn execute(cmd: Cmd, ctx: &Ctx, out: &mut String) -> Result<()> {
             log_info!("added {} {id} to collection {collection}", site.key());
             writeln!(out, "Model {id} added to collection {collection}.")?;
         }
-        Cmd::Favorites { action } => match action {
+        Cmd::Admin { action } => match action {
+            AdminAction::Status => {
+                let c = ctx.cfg.lock().await;
+                if c.accounts.is_empty() {
+                    writeln!(out, "No account yet (single-user mode: everything is open on this computer).")?;
+                }
+                for a in &c.accounts {
+                    writeln!(out, "{:<24} {}", a.username, a.role.key())?;
+                }
+                writeln!(out, "Network access: {} (guests may search: {})", if c.network.lan { "on" } else { "off" }, if c.network.guest_search { "yes" } else { "no" })?;
+                writeln!(out, "First-start guide completed: {}", if c.setup_done { "yes" } else { "no" })?;
+            }
+            AdminAction::Reset => {
+                if ctx.in_app {
+                    bail!("run this command from a terminal, with PrintSearch stopped");
+                }
+                if probe_running().await {
+                    bail!("PrintSearch is running: stop it first (`printsearch quit`), then run this command again");
+                }
+                let mut c = ctx.cfg.lock().await;
+                let before = c.accounts.len();
+                c.accounts.retain(|a| a.role != Role::Admin);
+                if c.accounts.len() == before {
+                    writeln!(out, "There is no administrator account.")?;
+                } else {
+                    c.network.lan = false; // nobody could administer the network setting any more
+                    c.save()?;
+                    log_info!("administrator accounts removed from the command line");
+                    writeln!(out, "Administrator account(s) removed (network access turned off). Create a new administrator in the web interface (Settings).")?;
+                }
+            }
+        },
+        Cmd::Settings { action } => match action {
+            SettingsAction::Export { path, secrets, library, user } => {
+                let cfg = ctx.cfg.lock().await.clone();
+                if ctx.in_app && secrets && !cfg.accounts.is_empty() {
+                    bail!("to include the tokens, use the export button in the settings (it asks for your password) or run this command from a terminal");
+                }
+                let (own_tokens, person) = if cfg.accounts.is_empty() {
+                    (cfg.tokens.clone(), None)
+                } else if secrets || library || user.is_some() {
+                    let st = store_for(&cfg, user.as_deref())?;
+                    let name = cfg.account(user.as_deref().unwrap_or(&cfg.accounts[0].username)).map(|a| a.username.clone());
+                    (st.load_profile()?.tokens, name)
+                } else {
+                    (Default::default(), None)
+                };
+                let lib = if library { Some(library::load_at(&store_for(&cfg, user.as_deref())?.library_path())?) } else { None };
+                let body = serde_json::to_string_pretty(&crate::export::build(&cfg, &own_tokens, person.as_deref(), true, secrets, lib.as_ref()))?;
+                let file = format!("printsearch-settings-{}.json", log::stamp_for_filename());
+                let dest = match path.map(PathBuf::from) {
+                    Some(p) if p.is_dir() => p.join(file),
+                    Some(p) => p,
+                    None => directories::UserDirs::new().and_then(|d| d.download_dir().map(|d| d.to_path_buf())).unwrap_or_else(|| PathBuf::from(".")).join(file),
+                };
+                write_private(&dest, &body, secrets).with_context(|| format!("could not write {}", dest.display()))?;
+                log_info!("settings exported to a file (tokens: {secrets}, library: {library})");
+                writeln!(out, "Settings exported to {}", dest.display())?;
+                if secrets {
+                    writeln!(out, "This file contains your connection tokens: keep it private.")?;
+                }
+            }
+        },
+        Cmd::Favorites { user, action } => {
+            let lib_path = store_for(&ctx.cfg.lock().await.clone(), user.as_deref())?.library_path();
+            match action {
             None => {
-                let lib = library::load()?;
+                let lib = library::load_at(&lib_path)?;
                 show_models(out, &lib, &lib.favorites)?;
                 writeln!(out, "{} favourite(s)", lib.favorites.len())?;
             }
             Some(FavAction::Remove { site, id }) => {
                 let key = library::key_of(site, &id);
-                let was = library::update(|l| {
+                let was = library::update_at(&lib_path, |l| {
                     let was = l.is_favorite(&key);
                     l.remove_favorite(&key);
                     Ok(was)
@@ -311,35 +443,38 @@ pub async fn execute(cmd: Cmd, ctx: &Ctx, out: &mut String) -> Result<()> {
                     writeln!(out, "This model is not in the favourites.")?;
                 }
             }
-        },
-        Cmd::Collections { action } => match action {
+            }
+        }
+        Cmd::Collections { user, action } => {
+            let lib_path = store_for(&ctx.cfg.lock().await.clone(), user.as_deref())?.library_path();
+            match action {
             None => {
-                let lib = library::load()?;
+                let lib = library::load_at(&lib_path)?;
                 for c in &lib.collections {
                     writeln!(out, "{:<30} {} model(s)  (id: {})", c.name, c.items.len(), c.id)?;
                 }
                 writeln!(out, "{} collection(s)", lib.collections.len())?;
             }
             Some(ColAction::Show { name }) => {
-                let lib = library::load()?;
+                let lib = library::load_at(&lib_path)?;
                 let c = lib.find_collection(&name)?;
                 show_models(out, &lib, &c.items)?;
                 writeln!(out, "{}: {} model(s)", c.name, c.items.len())?;
             }
             Some(ColAction::New { name }) => {
-                let id = library::update(|l| l.create_collection(&name))?;
+                let id = library::update_at(&lib_path, |l| l.create_collection(&name))?;
                 log_info!("library: collection {id} created");
                 writeln!(out, "Collection created (id: {id}).")?;
             }
             Some(ColAction::Rename { name, new_name }) => {
-                library::update(|l| {
+                library::update_at(&lib_path, |l| {
                     let id = l.find_collection(&name)?.id.clone();
                     l.rename_collection(&id, &new_name)
                 })?;
                 writeln!(out, "Renamed.")?;
             }
             Some(ColAction::Delete { name }) => {
-                library::update(|l| {
+                library::update_at(&lib_path, |l| {
                     let id = l.find_collection(&name)?.id.clone();
                     l.delete_collection(&id)
                 })?;
@@ -348,14 +483,14 @@ pub async fn execute(cmd: Cmd, ctx: &Ctx, out: &mut String) -> Result<()> {
             }
             Some(ColAction::Remove { name, site, id }) => {
                 let key = library::key_of(site, &id);
-                library::update(|l| {
+                library::update_at(&lib_path, |l| {
                     let cid = l.find_collection(&name)?.id.clone();
                     l.remove_from_collection(&cid, &key)
                 })?;
                 writeln!(out, "Removed from the collection.")?;
             }
             Some(ColAction::Export { path }) => {
-                let lib = library::load()?;
+                let lib = library::load_at(&lib_path)?;
                 let file = format!("printsearch-library-{}.json", log::stamp_for_filename());
                 let dest = match path.map(PathBuf::from) {
                     Some(p) if p.is_dir() => p.join(file),
@@ -365,7 +500,8 @@ pub async fn execute(cmd: Cmd, ctx: &Ctx, out: &mut String) -> Result<()> {
                 std::fs::write(&dest, serde_json::to_string_pretty(&lib)?).with_context(|| format!("could not write {}", dest.display()))?;
                 writeln!(out, "Library exported to {}", dest.display())?;
             }
-        },
+            }
+        }
         Cmd::Logs { action, lines, level } => match action {
             None => {
                 let v = log::tail(lines, level);
@@ -430,7 +566,14 @@ pub async fn system_info(ctx: &Ctx) -> String {
         Some(f) => format!("{} ({})", f.name, f.path),
         None => "none found".into(),
     };
-    let library = library::load().map_or("unreadable".to_string(), |l| format!("{} favourite(s), {} collection(s)", l.favorites.len(), l.collections.len()));
+    let library = {
+        let cfg = ctx.cfg.lock().await.clone();
+        if cfg.accounts.is_empty() {
+            library::load().map_or("unreadable".to_string(), |l| format!("{} favourite(s), {} collection(s)", l.favorites.len(), l.collections.len()))
+        } else {
+            format!("{} account(s), network access {}", cfg.accounts.len(), if cfg.network.lan { "on" } else { "off" })
+        }
+    };
     format!(
         "PrintSearch {}\nLibrary: {library}\nPlatform: {} {}\nBrowser choice: {} | in use: {}\nConnected sites: {}\nInterface language: {}\nLog file: {}",
         update::current(),

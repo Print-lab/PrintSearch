@@ -14,6 +14,65 @@ pub struct Config {
     /// Interface language ("en", "fr" or "de"), used for the tray icon menu
     #[serde(default)]
     pub lang: Option<String>,
+    /// The first-start guide has been completed or skipped
+    #[serde(default)]
+    pub setup_done: bool,
+    /// Single administrator kept by development builds between 0.3.5 and 0.4.0 (never released): moved into `accounts` when the file is loaded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub admin: Option<LegacyAdmin>,
+    /// Accounts (see admin.rs). Only the Argon2id hash of each password is stored.
+    #[serde(default)]
+    pub accounts: Vec<Account>,
+    #[serde(default)]
+    pub network: Network,
+}
+
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "lowercase")]
+pub enum Role {
+    /// Manages the accounts, the network access and the application, from the computer running PrintSearch
+    Admin,
+    /// Own library, history and connections; no administration
+    User,
+}
+
+impl Role {
+    pub fn key(self) -> &'static str {
+        match self {
+            Role::Admin => "admin",
+            Role::User => "user",
+        }
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone)]
+pub struct Account {
+    pub username: String,
+    /// PHC string (`$argon2id$…`): algorithm, parameters, salt and hash
+    pub hash: String,
+    pub role: Role,
+    #[serde(default)]
+    pub created: u64,
+}
+
+#[derive(Serialize, Deserialize, Clone)]
+pub struct LegacyAdmin {
+    pub username: String,
+    pub hash: String,
+}
+
+/// Access from the local network (see net.rs). Off by default: only this computer reaches the application.
+#[derive(Serialize, Deserialize, Clone, Default, PartialEq, Debug)]
+pub struct Network {
+    /// Listen on the local network and not only on this computer
+    #[serde(default)]
+    pub lan: bool,
+    /// Computers of the network may search without signing in (nothing else)
+    #[serde(default)]
+    pub guest_search: bool,
+    /// More host names clients use to reach this computer (besides IP addresses, `.local` names and plain host names)
+    #[serde(default)]
+    pub extra_hosts: Vec<String>,
 }
 
 fn path() -> Result<PathBuf> {
@@ -29,6 +88,25 @@ impl Config {
             Site::Thingiverse => std::env::var("THINGIVERSE_APP_TOKEN").ok(),
             _ => None,
         })
+    }
+
+    /// A single administrator (development builds, see `single administrator` above) becomes the first account.
+    fn migrated(mut self) -> Self {
+        if let Some(a) = self.admin.take() {
+            if self.accounts.is_empty() {
+                self.accounts.push(Account { username: a.username, hash: a.hash, role: Role::Admin, created: 0 });
+            }
+        }
+        self
+    }
+
+    /// The account with this user name (names are not case-sensitive).
+    pub fn account(&self, username: &str) -> Option<&Account> {
+        self.accounts.iter().find(|a| a.username.eq_ignore_ascii_case(username.trim()))
+    }
+
+    pub fn admin_count(&self) -> usize {
+        self.accounts.iter().filter(|a| a.role == Role::Admin).count()
     }
 
     /// Loads the configuration. An unreadable or corrupted file is set aside (`config.json.bad`)
@@ -55,7 +133,7 @@ impl Config {
             return Self::default();
         }
         match fs::read_to_string(&p).map_err(anyhow::Error::from).and_then(|t| serde_json::from_str::<Self>(&t).map_err(anyhow::Error::from)) {
-            Ok(c) => c,
+            Ok(c) => c.migrated(),
             Err(e) => {
                 let bad = p.with_extension("json.bad");
                 let _ = fs::rename(&p, &bad);

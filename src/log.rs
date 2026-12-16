@@ -201,7 +201,7 @@ pub fn file_location() -> String {
     file_path().map(|p| p.display().to_string()).unwrap_or_else(|| "(no log file available)".into())
 }
 
-fn timestamp() -> String {
+pub fn timestamp() -> String {
     let secs = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     format_utc(secs)
 }

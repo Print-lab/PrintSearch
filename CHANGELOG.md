@@ -5,6 +5,22 @@
 All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - 2026-12-16
+
+### Added
+- **First-start guide.** The first time PrintSearch opens, a short guide (English, French or German) welcomes you, creates the first account (the administrator), shows how searching, ★ favorites, 📁 collections and the settings work, then disappears. *Show the guide again* in the settings replays it.
+- **Accounts for several people**, normal users or administrators, added by an administrator in *Settings → Accounts* (add, change the role, reset a password, delete with or without the data). Each account has its **own** favorites and collections, search history (now kept by the server, not by the browser), likes (a liked model stays liked) and connections to the sites: liking or filing a model uses the account's own Thingiverse/… token. Accounts never see each other's data. The first account takes over the library, history, likes and connections that existed before accounts. Passwords are Argon2id hashes only; sessions are random tokens held in memory (cookie `HttpOnly`, 2 h idle / 12 h maximum), closed on sign-out, password change (the other sessions), password reset and deletion of the account; the sign-in pauses after 5 wrong passwords for an account or 15 from one address (30 s, doubling up to 15 min). The last administrator cannot be deleted or demoted.
+- **Who can do what.** Once an account exists, everybody signs in, the administrator included: library, history and likes are personal and need a sign-in; a guest can only search, and only at the computer unless you allow it from the network. The settings page is open to every signed-in account; the administration parts (accounts, network access, search browser, console, logs, application settings) are for administrators, on the computer running PrintSearch. Passwords are Argon2id hashes only. Lost administrator password: stop PrintSearch and run `printsearch admin reset`.
+- **Network access** (*Settings → Network access*, administrators): let the other computers of the local network use PrintSearch with their own account — applied at once, without restarting — with the address to type shown in the settings, extra host names (private IP addresses, `.local` names and plain names work by themselves), and an option to let the network search without an account. Off by default; `PRINTSEARCH_BIND` still takes precedence. The connection is plain HTTP: the settings say so and ask for confirmation. **Administration (accounts, network, search browser, console, logs, OAuth login) is refused to other computers, whatever the account.**
+- **Export of all the settings** (JSON): *Settings → Export the settings*, or `printsearch settings export [path] [--secrets] [--library] [--user NAME]`. Contains your connected sites, account name and role and the browser-side preferences (and, for an administrator, the search browser, network access and list of accounts); the connection tokens and the library are included only on request (tokens need your password and a warning is shown; on Linux and macOS the file written from the terminal is then readable by you only). No password or hash, and no search history, is ever exported.
+- **Packages and releases built on GitHub.** A GitHub Actions workflow (`.github/workflows/build.yml`) runs the tests on Linux, macOS and Windows and builds the **Linux** `.deb` and `.tar.gz`, the **Windows** `.zip` (`printsearch.exe`, with its icon) and one **universal macOS** binary (Apple Silicon + Intel, signed ad hoc, macOS 11 or later). When a `v…` tag is pushed, it attaches them, with their checksums and the release notes taken from these changelogs, to a GitHub release.
+- Commands: `admin status` (accounts and network setting), `admin reset` (removes the administrator accounts and turns network access off; PrintSearch must be stopped), `--user NAME` for `favorites`, `collections` and `settings export` when there are several accounts.
+
+### Changed
+- **Upgrading from 0.3.5 loses nothing.** Until you create an account, PrintSearch works exactly as before. The first account (created by the guide at the first start, or in the settings) takes over the library, favorites, collections, likes, connections to the sites and search history you had.
+- The search history is now kept by the server for each person, not by the browser (the history of your browser moves to the first account).
+- Faster and lighter: the page is sent with a fingerprint (`ETag`), so a browser that already has it receives nothing; the icons are cached for a day; the library file is written only when something really changed, without copying and comparing the whole library on every click; the release build uses link-time optimisation and strips the binary.
+
 ## [0.3.5] - 2026-12-11
 
 ### Added
@@ -110,6 +126,7 @@ Initial release.
 - English and French interface (English by default) and a search history that can be turned off.
 - Packaging: `.deb` metadata, launcher and icon; Windows build. Released under the GPL v3.
 
+[0.4.0]: https://github.com/Print-lab/PrintSearch/releases/tag/v0.4.0
 [0.3.5]: https://github.com/Print-lab/PrintSearch/releases/tag/v0.3.5
 [0.3.0]: https://github.com/Print-lab/PrintSearch/releases/tag/v0.3.0
 [0.2.0]: https://github.com/Print-lab/PrintSearch/releases/tag/v0.2.0

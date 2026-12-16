@@ -1,11 +1,15 @@
 // Windows: no terminal window when the application is launched (the tray icon replaces it).
 #![cfg_attr(all(windows, has_tray), windows_subsystem = "windows")]
 
+mod access;
+mod admin;
 mod app;
 mod browser;
 mod commands;
 mod config;
+mod export;
 mod library;
+mod profile;
 mod log;
 mod net;
 mod platform;

@@ -53,7 +53,7 @@ pub struct Collection {
     pub items: Vec<String>,
 }
 
-#[derive(Serialize, Deserialize, Default, Clone, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, Default, Clone, Debug)]
 pub struct Library {
     /// Every saved model, by key
     #[serde(default)]
@@ -65,6 +65,9 @@ pub struct Library {
     pub collections: Vec<Collection>,
     #[serde(default)]
     next_id: u64,
+    /// Something changed since the file was read: only then is it written again (not serialised)
+    #[serde(skip)]
+    dirty: bool,
 }
 
 pub fn key_of(site: Site, id: &str) -> String {
@@ -127,6 +130,8 @@ impl Library {
     /// Makes the file coherent after a hand edit: no duplicate, no reference to a model that is not stored,
     /// no stored model that nothing refers to, and an identifier counter that cannot reuse an existing one.
     fn sanitize(&mut self) {
+        let fingerprint = |l: &Library| (l.models.len(), l.favorites.len(), l.collections.len(), l.collections.iter().map(|c| c.items.len()).sum::<usize>());
+        let before = fingerprint(self);
         let known: HashSet<String> = self.models.keys().cloned().collect();
         let mut seen = HashSet::new();
         self.favorites.retain(|k| known.contains(k) && seen.insert(k.clone()));
@@ -139,12 +144,16 @@ impl Library {
         let highest = self.collections.iter().filter_map(|c| c.id.strip_prefix('c')?.parse::<u64>().ok()).max().unwrap_or(0);
         self.next_id = self.next_id.max(highest);
         self.gc();
+        if fingerprint(self) != before {
+            self.dirty = true; // repaired: the file is written back with the next change
+        }
     }
 
     /// Forgets the models that are neither favourites nor in a collection.
     fn gc(&mut self) {
         let used: HashSet<&String> = self.favorites.iter().chain(self.collections.iter().flat_map(|c| c.items.iter())).collect();
         let stale: Vec<String> = self.models.keys().filter(|k| !used.contains(k)).cloned().collect();
+        self.dirty |= !stale.is_empty();
         for k in stale {
             self.models.remove(&k);
         }
@@ -157,7 +166,10 @@ impl Library {
         if !self.models.contains_key(&key) && self.models.len() >= MAX_MODELS {
             return invalid(format!("the library is full ({MAX_MODELS} models): remove some first"));
         }
-        self.models.insert(key.clone(), m);
+        if self.models.get(&key) != Some(&m) {
+            self.models.insert(key.clone(), m);
+            self.dirty = true;
+        }
         Ok(key)
     }
 
@@ -167,18 +179,20 @@ impl Library {
             let key = self.store(m)?;
             if !self.is_favorite(&key) {
                 self.favorites.insert(0, key);
+                self.dirty = true;
             }
         } else {
             let key = key_of(m.site, &m.id);
-            self.favorites.retain(|k| *k != key);
-            self.gc();
+            self.remove_favorite(&key);
         }
         Ok(())
     }
 
     /// Un-stars a model known by its key.
     pub fn remove_favorite(&mut self, key: &str) {
+        let before = self.favorites.len();
         self.favorites.retain(|k| k != key);
+        self.dirty |= self.favorites.len() != before;
         self.gc();
     }
 
@@ -193,6 +207,7 @@ impl Library {
         self.next_id += 1;
         let id = format!("c{}", self.next_id);
         self.collections.push(Collection { id: id.clone(), name, created: now(), items: vec![] });
+        self.dirty = true;
         Ok(id)
     }
 
@@ -201,7 +216,11 @@ impl Library {
         if self.collections.iter().any(|c| c.id != id && c.name.to_lowercase() == name.to_lowercase()) {
             return invalid("a collection with this name already exists");
         }
-        self.collection_mut(id)?.name = name;
+        let c = self.collection_mut(id)?;
+        if c.name != name {
+            c.name = name;
+            self.dirty = true;
+        }
         Ok(())
     }
 
@@ -211,6 +230,7 @@ impl Library {
         if self.collections.len() == before {
             return invalid("unknown collection");
         }
+        self.dirty = true;
         self.gc();
         Ok(())
     }
@@ -222,12 +242,17 @@ impl Library {
         let c = self.collection_mut(id)?;
         if !c.items.contains(&key) {
             c.items.insert(0, key);
+            self.dirty = true;
         }
         Ok(())
     }
 
     pub fn remove_from_collection(&mut self, id: &str, key: &str) -> Result<()> {
-        self.collection_mut(id)?.items.retain(|k| k != key);
+        let c = self.collection_mut(id)?;
+        let before = c.items.len();
+        c.items.retain(|k| k != key);
+        let removed = c.items.len() != before;
+        self.dirty |= removed;
         self.gc();
         Ok(())
     }
@@ -296,17 +321,22 @@ pub fn load() -> Result<Library> {
     load_from(&path()?)
 }
 
+/// The library kept at this path (each account has its own, see profile.rs).
+pub fn load_at(p: &Path) -> Result<Library> {
+    load_from(p)
+}
+
 static LOCK: Mutex<()> = Mutex::new(());
 
 /// Read, change, write: the one way to modify the library. Nothing is written when `f` fails.
-pub fn update<R>(f: impl FnOnce(&mut Library) -> Result<R>) -> Result<R> {
+pub fn update_at<R>(p: &Path, f: impl FnOnce(&mut Library) -> Result<R>) -> Result<R> {
     let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    let p = path()?;
+    let p = p.to_path_buf();
     let mut lib = load_from(&p)?;
-    let before = lib.clone();
     let out = f(&mut lib)?;
     lib.sanitize();
-    if lib != before {
+    if lib.dirty {
+        lib.dirty = false;
         save_to(&p, &lib)?; // a request that changes nothing (un-starring a model that is not starred…) writes nothing
     }
     Ok(out)
@@ -349,6 +379,33 @@ mod tests {
         l.set_favorite(model(Site::Printables, "1"), false).unwrap(); // already off: fine
         assert_eq!(l.favorites, ["thingiverse:1"]);
         assert_eq!(l.models.len(), 1, "the model nobody refers to is forgotten");
+    }
+
+    #[test]
+    fn only_real_changes_mark_the_library_as_changed() {
+        let mut l = Library::default();
+        l.set_favorite(model(Site::Printables, "1"), false).unwrap();
+        assert!(!l.dirty, "un-starring a model that is not starred changes nothing");
+        l.set_favorite(model(Site::Printables, "1"), true).unwrap();
+        assert!(l.dirty);
+        l.dirty = false;
+        l.set_favorite(model(Site::Printables, "1"), true).unwrap();
+        assert!(!l.dirty, "starring twice with the same data changes nothing");
+        let mut newer = model(Site::Printables, "1");
+        newer.likes = Some(99);
+        l.set_favorite(newer, true).unwrap();
+        assert!(l.dirty, "a fresher snapshot is worth saving");
+        let c = l.create_collection("Vases").unwrap();
+        l.dirty = false;
+        l.add_to_collection(&c, model(Site::Printables, "1")).unwrap();
+        assert!(l.dirty);
+        l.dirty = false;
+        l.add_to_collection(&c, model(Site::Printables, "1")).unwrap();
+        l.remove_from_collection(&c, "printables:nope").unwrap();
+        l.rename_collection(&c, "Vases").unwrap();
+        assert!(!l.dirty, "adding twice, removing what is not there, renaming to the same name: nothing to write");
+        l.remove_from_collection(&c, "printables:1").unwrap();
+        assert!(l.dirty);
     }
 
     #[test]

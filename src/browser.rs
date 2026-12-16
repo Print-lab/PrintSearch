@@ -203,7 +203,7 @@ fn start_reaper() {
     REAPER.call_once(|| {
         let _ = std::thread::Builder::new().name("browser-reaper".into()).spawn(|| loop {
             std::thread::sleep(Duration::from_secs(30));
-            let idle = LAST_USE.lock().unwrap_or_else(|e| e.into_inner()).map_or(false, |t| t.elapsed() > IDLE_CLOSE);
+            let idle = LAST_USE.lock().unwrap_or_else(|e| e.into_inner()).is_some_and(|t| t.elapsed() > IDLE_CLOSE);
             if idle && BROWSER.lock().unwrap_or_else(|e| e.into_inner()).take().is_some() {
                 log_info!("background browser closed after {} min without use", IDLE_CLOSE.as_secs() / 60);
             }
@@ -268,7 +268,7 @@ fn launch() -> Result<Arc<Browser>> {
         let _ = tx.send(Browser::new(opts));
     });
     match rx.recv_timeout(LAUNCH_TIMEOUT) {
-        Ok(r) => Ok(Arc::new(r.map(|b| { log_info!("background browser ready in {} ms", started.elapsed().as_millis()); b }).context(
+        Ok(r) => Ok(Arc::new(r.inspect(|_| { log_info!("background browser ready in {} ms", started.elapsed().as_millis()); }).context(
             "No Chromium-based browser found or it could not start (Chrome, Edge, Brave, Vivaldi, Chromium): pick one in Settings",
         )?)),
         Err(_) => bail!(
