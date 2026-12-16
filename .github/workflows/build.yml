@@ -32,7 +32,7 @@ jobs:
     outputs:
       version: ${{ steps.v.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - id: v
         run: |
           VERSION=$(grep -m1 '^version' Cargo.toml | sed 's/.*"\(.*\)".*/\1/')
@@ -44,9 +44,9 @@ jobs:
 
   test-linux:
     name: Tests (Linux)
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt # needed to build the headless_chrome dependency
@@ -59,7 +59,7 @@ jobs:
     runs-on: windows-latest
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt
@@ -69,9 +69,11 @@ jobs:
   linux:
     name: Linux packages (.deb and .tar.gz)
     needs: meta
-    runs-on: ubuntu-22.04 # an older system: the program then also runs on Debian 12, Ubuntu 22.04 and later
+    # An older system on purpose: the .deb then also installs on Debian 12 and Ubuntu 22.04. GitHub retires this image in
+    # April 2027 (failing runs on a few days of March): see the README, "Releases", for what to do then.
+    runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt
@@ -93,7 +95,7 @@ jobs:
           tar -czf "dist/$NAME.tar.gz" "$NAME"
           (cd dist && sha256sum * > "SHA256SUMS-linux.txt")
           ls -l dist
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: printsearch-linux
           path: dist/*
@@ -101,9 +103,9 @@ jobs:
   windows:
     name: Windows (.zip)
     needs: meta
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-pc-windows-gnu
@@ -127,7 +129,7 @@ jobs:
           zip -r "dist/$NAME.zip" "$NAME"
           (cd dist && sha256sum * > "SHA256SUMS-windows.txt")
           ls -l dist
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: printsearch-windows
           path: dist/*
@@ -135,11 +137,13 @@ jobs:
   macos:
     name: macOS (Apple Silicon + Intel)
     needs: meta
-    runs-on: macos-14 # an Apple Silicon machine; it also builds the Intel version
+    # An Apple Silicon machine (it also builds the Intel version). GitHub retires its macOS images after about two years
+    # (macos-14 went on 2 November 2026): when this one goes, use the next "macos-NN" or "macos-latest".
+    runs-on: macos-15
     env:
       MACOSX_DEPLOYMENT_TARGET: "11.0" # the oldest macOS the program will accept (Big Sur)
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-darwin,x86_64-apple-darwin
@@ -168,7 +172,7 @@ jobs:
           tar -czf "dist/$NAME.tar.gz" "$NAME"
           (cd dist && shasum -a 256 * > "SHA256SUMS-macos.txt")
           ls -l dist
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: printsearch-macos-universal
           path: dist/*
@@ -181,8 +185,8 @@ jobs:
     permissions:
       contents: write # to create the release
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           pattern: printsearch-*
           merge-multiple: true
@@ -197,7 +201,7 @@ jobs:
           { echo "## English"; section CHANGELOG.md; echo; echo "## Français"; section CHANGELOG.fr.md; } > notes.md
           grep -q '[^[:space:]]' <(section CHANGELOG.md) || echo "See CHANGELOG.md" > notes.md
           cat notes.md
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v3
         with:
           name: PrintSearch ${{ needs.meta.outputs.version }}
           body_path: notes.md
