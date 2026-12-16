@@ -92,6 +92,8 @@ git tag v0.4.0 && git push origin v0.4.0     # the tag must match the version in
 
 The release notes are taken from the section of `CHANGELOG.md` and `CHANGELOG.fr.md` that has the version's number: write the changelog **before** tagging.
 
+GitHub retires its machine images from time to time (`macos-14` went on 2 November 2026), and a job that asks for a retired one fails at once with *"The configuration … is not supported"*. When that happens, change the `runs-on:` line of that job to the current label. The next one to watch is `ubuntu-22.04`, used for the Linux package so that the `.deb` also installs on older systems: it is retired in April 2027. After that, use `ubuntu-24.04` (the `.deb` then needs Debian 13, Ubuntu 24.04 or later) or build inside a `debian:12` container.
+
 ### macOS
 
 There is no installer: on macOS PrintSearch is a program run from the terminal (no tray icon), and it needs Chrome, Chromium, Edge or Brave for the sites that have no API. On a Mac, `cargo build --release` works as on Linux. The binary of the release is signed *ad hoc* (Apple Silicon refuses unsigned programs) but not notarized by Apple, so macOS blocks it the first time it is downloaded with a browser: right-click → *Open*, or `xattr -d com.apple.quarantine ./printsearch`.

@@ -92,6 +92,8 @@ git tag v0.4.0 && git push origin v0.4.0     # l'étiquette doit correspondre à
 
 Les notes de version sont tirées de la section de `CHANGELOG.md` et `CHANGELOG.fr.md` qui porte le numéro de la version : écrivez le changelog **avant** de poser l'étiquette.
 
+GitHub retire de temps en temps ses images de machines (`macos-14` a disparu le 2 novembre 2026), et un job qui en demande une retirée échoue aussitôt avec *« The configuration … is not supported »*. Dans ce cas, changez la ligne `runs-on:` du job concerné pour l'étiquette actuelle. La prochaine à surveiller est `ubuntu-22.04`, utilisée pour le paquet Linux afin que le `.deb` s'installe aussi sur les systèmes plus anciens : elle est retirée en avril 2027. Ensuite, utilisez `ubuntu-24.04` (le `.deb` demandera alors Debian 13, Ubuntu 24.04 ou plus récent) ou compilez dans un conteneur `debian:12`.
+
 ### macOS
 
 Il n'y a pas d'installateur : sous macOS, PrintSearch est un programme lancé depuis le terminal (pas d'icône de barre d'état), et il a besoin de Chrome, Chromium, Edge ou Brave pour les sites sans API. Sur un Mac, `cargo build --release` fonctionne comme sous Linux. Le binaire de la release est signé « ad hoc » (Apple Silicon refuse les programmes non signés) mais pas notarisé par Apple : macOS le bloque donc au premier lancement s'il a été téléchargé avec un navigateur. Clic droit → *Ouvrir*, ou `xattr -d com.apple.quarantine ./printsearch`.
