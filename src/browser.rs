@@ -54,6 +54,10 @@ fn configured_tab_limit(value: Option<&str>) -> usize {
         .unwrap_or(MAX_TABS)
 }
 
+fn chromium_no_sandbox_enabled(value: &str) -> bool {
+    matches!(value.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes")
+}
+
 type CacheMap = HashMap<String, (Instant, Vec<Card>, bool)>;
 static BROWSER: Mutex<Option<Arc<Browser>>> = Mutex::new(None);
 static CACHE: Mutex<Option<CacheMap>> = Mutex::new(None);
@@ -209,7 +213,7 @@ fn start_reaper() {
     REAPER.call_once(|| {
         let _ = std::thread::Builder::new().name("browser-reaper".into()).spawn(|| loop {
             std::thread::sleep(Duration::from_secs(30));
-            let idle = LAST_USE.lock().unwrap_or_else(|e| e.into_inner()).map_or(false, |t| t.elapsed() > IDLE_CLOSE);
+            let idle = LAST_USE.lock().unwrap_or_else(|e| e.into_inner()).is_some_and(|t| t.elapsed() > IDLE_CLOSE);
             if idle && BROWSER.lock().unwrap_or_else(|e| e.into_inner()).take().is_some() {
                 log_info!("background browser closed after {} min without use", IDLE_CLOSE.as_secs() / 60);
             }
@@ -245,34 +249,31 @@ fn browser() -> Result<Arc<Browser>> {
     result
 }
 
-fn chromium_no_sandbox_enabled(value: &str) -> bool {
-    matches!(value.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes")
-}
-
 fn launch() -> Result<Arc<Browser>> {
     let choice = CHOICE.lock().unwrap_or_else(|e| e.into_inner()).clone();
     let found = resolve(choice.as_deref())?;
     let started = Instant::now();
     log_info!("starting the background browser: {}", found.as_ref().map(|f| f.path.as_str()).unwrap_or("(automatic detection by the library)"));
-    let mut args = vec![
-        OsStr::new("--disable-blink-features=AutomationControlled"),
-        OsStr::new("--blink-settings=imagesEnabled=false"),
-        OsStr::new("--mute-audio"),
-        OsStr::new("--disable-extensions"),
-        OsStr::new("--disable-background-networking"),
-        OsStr::new("--no-first-run"),
-    ];
-    // Containers commonly disable the Linux namespace sandbox. This opt-in is intended only for
-    // isolated containers; keep Chromium's sandbox enabled for normal desktop installations.
-    if chromium_no_sandbox_enabled(&std::env::var("PRINTSEARCH_CHROMIUM_NO_SANDBOX").unwrap_or_default()) {
-        args.push(OsStr::new("--no-sandbox"));
-    }
     let opts = LaunchOptions::default_builder()
         .path(found.map(|f| PathBuf::from(f.path)))
         .headless(true)
         .window_size(Some((1366, 900)))
         .idle_browser_timeout(Duration::from_secs(3600))
-        .args(args)
+        .args({
+            let mut args = vec![
+                OsStr::new("--disable-blink-features=AutomationControlled"),
+                OsStr::new("--blink-settings=imagesEnabled=false"),
+                OsStr::new("--mute-audio"),
+                OsStr::new("--disable-extensions"),
+                OsStr::new("--disable-background-networking"),
+                OsStr::new("--no-first-run"),
+            ];
+            // Only opt out of Chromium's sandbox in containers whose host requires it.
+            if chromium_no_sandbox_enabled(&std::env::var("PRINTSEARCH_CHROMIUM_NO_SANDBOX").unwrap_or_default()) {
+                args.push(OsStr::new("--no-sandbox"));
+            }
+            args
+        })
         .ignore_default_args(vec![OsStr::new("--enable-automation")])
         .build()
         .map_err(|e| anyhow!("{e}"))?;
@@ -284,7 +285,7 @@ fn launch() -> Result<Arc<Browser>> {
         let _ = tx.send(Browser::new(opts));
     });
     match rx.recv_timeout(LAUNCH_TIMEOUT) {
-        Ok(r) => Ok(Arc::new(r.map(|b| { log_info!("background browser ready in {} ms", started.elapsed().as_millis()); b }).context(
+        Ok(r) => Ok(Arc::new(r.inspect(|_| { log_info!("background browser ready in {} ms", started.elapsed().as_millis()); }).context(
             "No Chromium-based browser found or it could not start (Chrome, Edge, Brave, Vivaldi, Chromium): pick one in Settings",
         )?)),
         Err(_) => bail!(
@@ -295,8 +296,18 @@ fn launch() -> Result<Arc<Browser>> {
 }
 
 #[cfg(test)]
-mod sandbox_tests {
-    use super::{chromium_no_sandbox_enabled, MAX_TABS};
+mod docker_config_tests {
+    use super::{chromium_no_sandbox_enabled, configured_tab_limit, MAX_TABS};
+
+    #[test]
+    fn browser_tab_limit_is_bounded_and_uses_safe_default() {
+        assert_eq!(configured_tab_limit(None), MAX_TABS);
+        assert_eq!(configured_tab_limit(Some("1")), 1);
+        assert_eq!(configured_tab_limit(Some("2")), 2);
+        for value in ["0", "4", "bad", ""] {
+            assert_eq!(configured_tab_limit(Some(value)), MAX_TABS, "{value:?}");
+        }
+    }
 
     #[test]
     fn no_sandbox_requires_explicit_truthy_value() {
@@ -305,15 +316,6 @@ mod sandbox_tests {
         }
         for value in ["", "0", "false", "no", "enabled"] {
             assert!(!chromium_no_sandbox_enabled(value), "{value:?}");
-        }
-    }
-
-    #[test]
-    fn browser_tab_limit_is_bounded_and_uses_safe_default() {
-        assert_eq!(super::configured_tab_limit(None), MAX_TABS);
-        assert_eq!(super::configured_tab_limit(Some("2")), 2);
-        for value in ["0", "4", "bad", ""] {
-            assert_eq!(super::configured_tab_limit(Some(value)), MAX_TABS, "{value:?}");
         }
     }
 }
@@ -362,9 +364,8 @@ fn scrape_blocking(url: &str, id_re: &str, needed: usize) -> Result<Vec<Card>> {
     }
     let browser = browser()?;
     let tab = browser.new_tab()?;
-    // headless_chrome's synchronous CDP calls use this as their transport timeout too.
-    // Ten seconds was too short for slow CasaOS/Raspberry Pi deployments and generated
-    // "The event waited for never came" during navigation and page evaluation.
+    // headless_chrome uses this as the timeout for its CDP transport too; slow NAS devices need
+    // a longer bound to avoid transient failures while Chromium is under load.
     tab.set_default_timeout(Duration::from_secs(30));
     // Match the installed Chromium version instead of advertising the stale, hard-coded Chrome 124 UA.
     let version = browser.get_version()?;
@@ -386,9 +387,9 @@ fn poll(tab: &Arc<Tab>, url: &str, js: &str, needed: usize) -> Result<(Vec<Card>
     tab.navigate_to(url)?; // no wait for "load": the page is read as it renders
     let start = Instant::now();
     let (mut cards, mut stagnant, mut diag) = (Vec::<Card>::new(), 0u32, String::new());
-    let mut diagnostic_enriched = false;
     let mut exhausted = false;
 
+    let mut diagnostic_enriched = false;
     while start.elapsed() < Duration::from_secs(90) {
         std::thread::sleep(Duration::from_millis(250));
         let evaluated = match tab.evaluate(js, false) {

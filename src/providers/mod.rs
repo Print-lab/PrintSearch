@@ -55,11 +55,12 @@ impl Site {
     }
 }
 
-#[derive(Debug, Clone, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Model {
     pub site: Site,
     pub id: String,
     pub title: String,
+    #[serde(default)]
     pub author: String,
     pub url: String,
     pub thumbnail: Option<String>,
@@ -106,6 +107,11 @@ pub(crate) fn client() -> reqwest::Client {
                 .expect("client http")
         })
         .clone()
+}
+
+/// Identifiers sent as is in an API address: letters, digits, "-" and "_" only.
+pub fn valid_id(s: &str) -> bool {
+    !s.is_empty() && s.len() <= 64 && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
 pub(crate) fn text(v: &Value, key: &str) -> Option<String> {

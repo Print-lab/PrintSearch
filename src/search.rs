@@ -41,14 +41,14 @@ pub struct Outcome {
 }
 
 fn keep(m: &Model, f: &Filters) -> bool {
-    let paid = m.price.map_or(false, |p| p > 0.0);
+    let paid = m.price.is_some_and(|p| p > 0.0);
     match f.price {
         PriceFilter::Free if paid => return false,
         PriceFilter::Paid if !paid => return false,
         _ => {}
     }
     // An unknown value (None) does not exclude the model.
-    m.likes.map_or(true, |l| l >= f.min_likes) && m.downloads.map_or(true, |d| d >= f.min_downloads)
+    m.likes.is_none_or(|l| l >= f.min_likes) && m.downloads.is_none_or(|d| d >= f.min_downloads)
 }
 
 pub async fn search_all(cfg: &Config, sites: &[Site], query: &str, limit: usize, page: usize, f: &Filters) -> Outcome {
@@ -80,6 +80,14 @@ pub async fn search_all(cfg: &Config, sites: &[Site], query: &str, limit: usize,
         }
     }
     let raw = lists.iter().map(Vec::len).sum();
+    // A model without identifier or address cannot be told apart from the others nor opened: ignore it.
+    for l in &mut lists {
+        let before = l.len();
+        l.retain(|m| !m.id.is_empty() && !m.url.is_empty());
+        if l.len() != before {
+            log_warn!("search: ignored {} result(s) without identifier or address", before - l.len());
+        }
+    }
 
     // Interleaving: one result from each site in turn.
     let mut merged = vec![];

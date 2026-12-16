@@ -16,7 +16,9 @@ Une petite application Rust avec une interface web locale et un mode ligne de co
 - Recherche en parallèle sur **Thingiverse, Printables, MakerWorld, Thangs, Cults et MyMiniFactory** ; les résultats sont entrelacés par site et s'affichent dès que chaque site répond (un site lent ne retarde jamais les autres).
 - Filtres : **sites, prix (gratuit / payant), tri (pertinence / likes / téléchargements), likes minimum, téléchargements minimum, résultats par site**. Changer un filtre relance la recherche automatiquement.
 - **Charger plus de résultats** (pagination) et petit cache pour que les recherches répétées soient rapides.
-- **Like** et **ajout à une collection** depuis les cartes de résultats (voir [fonctionnalités par site](#fonctionnalités-par-site)).
+- **Comptes pour plusieurs personnes** (utilisateurs simples ou administrateurs), chacun avec ses favoris, collections, historique, likes et connexions, et un **accès depuis votre réseau local** facultatif (voir [Premier démarrage, comptes et accès réseau](#premier-démarrage-comptes-et-accès-réseau)).
+- **Favoris (★) et collections à vous**, enregistrés en local : mettez une étoile à un modèle ou rangez-le dans une ou plusieurs collections depuis sa carte, puis retrouvez tout dans **★ Ma bibliothèque** (voir [Favoris et collections](#favoris-et-collections)).
+- **Like** et **ajout à une collection Thingiverse en ligne** depuis les cartes de résultats (voir [fonctionnalités par site](#fonctionnalités-par-site)).
 - **Historique de recherche** sous la barre de recherche (désactivable) et **choix de la langue** (anglais par défaut ; français et allemand disponibles).
 - Strictement local : le serveur n'écoute que sur `127.0.0.1` et refuse les requêtes qui ne viennent pas de `localhost:8787` (protection contre les pages web malveillantes) ; vos jetons ne quittent pas votre ordinateur.
 - **Tourne en arrière-plan, sans fenêtre de terminal :** une **icône dans la barre d'état** (Windows) / zone de notification (Linux) ouvre l'interface, la console ou ferme l'application.
@@ -49,29 +51,39 @@ Le binaire est `target/release/printsearch` (`target\release\printsearch.exe` so
 
 ### Docker / Docker Compose
 
-Depuis la racine du dépôt, avec Docker Engine et le plugin Compose installés :
+Avec Docker Engine et le plugin Compose installés, lancez depuis la racine du dépôt :
 
 ```bash
 docker compose up -d --build
 ```
 
-Ouvrez <http://localhost:8787>. Le conteneur conserve la configuration, les jetons et les journaux dans le volume `printsearch-data`. Le navigateur Chromium nécessaire à MakerWorld, Thangs et au repli Thingiverse est inclus ; les recherches de ces sites nécessitent donc que le conteneur puisse lancer Chromium. L'application tourne sans icône de barre d'état.
+Ouvrez <http://localhost:8787>. La configuration, les profils des comptes, les jetons et les journaux sont conservés dans le volume `printsearch-data`. L'image inclut Chromium pour MakerWorld, Thangs et le repli Thingiverse ; le conteneur doit pouvoir lancer Chromium pour rechercher sur ces sites. L'application tourne sans icône de barre d'état.
 
-Compose publie maintenant le port sur toutes les interfaces réseau de l'hôte (`8787:8787`) : depuis un autre appareil du réseau local, ouvrez `http://IP_DU_SERVEUR:8787`. Si nécessaire, autorisez le port 8787 dans le pare-feu de l'hôte. Les adresses IP privées et locales sont acceptées par défaut via `@lan` ; les noms DNS personnalisés ne le sont pas. Pour les autoriser, créez un fichier `.env` à côté de `docker-compose.yml`, par exemple `PRINTSEARCH_ALLOWED_HOSTS=localhost,127.0.0.1,@lan,printsearch.maison.lan`.
+Compose publie le port 8787 sur toutes les interfaces réseau de l'hôte (`8787:8787`). Depuis un autre appareil du réseau local, ouvrez `http://IP_DU_SERVEUR:8787` ; autorisez le port 8787 dans le pare-feu si nécessaire. Les IP privées/du LAN sont acceptées par défaut ; ajoutez les noms DNS personnalisés via `PRINTSEARCH_ALLOWED_HOSTS` dans `.env` si besoin.
 
-Sans authentification, les clients distants peuvent charger l'interface, rechercher, lire l'état des connexions (sans voir les jetons) et vérifier les mises à jour, mais pas gérer les comptes ou l'application. N'exposez pas ce service directement sur Internet : toute personne joignable sur le réseau peut utiliser ces fonctions. Le réseau Docker dédié fait confiance à sa passerelle exacte pour permettre l'administration depuis l'hôte. Il utilise `172.30.0.0/24` : en cas de chevauchement, modifiez le sous-réseau et `PRINTSEARCH_LOCAL_PEERS` ensemble.
+**Créez l'administrateur depuis l'hôte Docker :** le réseau dédié fait confiance à sa passerelle exacte (`172.30.0.1`) comme adresse locale ; ouvrez l'interface sur l'hôte avec <http://localhost:8787> pour créer le premier compte administrateur et gérer PrintSearch. Les clients distants du LAN doivent se connecter avec leur propre compte pour rechercher par défaut ; la recherche invitée peut être activée dans les paramètres réseau. L'administration reste réservée à l'hôte, sauf pour les IP exactes ajoutées à `PRINTSEARCH_LOCAL_PEERS`.
 
-La console intégrée se trouve dans **Paramètres → Paramètres avancés → Ouvrir la console**. Elle accepte les commandes `search`, `logs`, `status`, `browser`, `update`, etc. Depuis un autre appareil du LAN, les commandes d'administration restent refusées par défaut. Pour ouvrir la console depuis un appareil de confiance, définissez `PRINTSEARCH_LOCAL_PEERS` avec son IP fixe **et** la passerelle Docker dans l'environnement du conteneur (ou dans `.env` si CasaOS charge ce fichier), par exemple : `PRINTSEARCH_LOCAL_PEERS=172.30.0.1,192.168.1.50`. Remplacez `192.168.1.50` par l'IP de l'appareil client. Recréez/redémarrez ensuite le conteneur. Cette variable accorde à ces adresses un accès complet à l'administration, y compris aux jetons et à l'arrêt de PrintSearch : gardez-la limitée à des appareils fiables.
+La console intégrée se trouve dans **Paramètres → Paramètres avancés → Ouvrir la console**. Elle accepte les mêmes commandes que le CLI. Pour l'utiliser depuis un appareil distant de confiance, ajoutez son IP fixe à `PRINTSEARCH_LOCAL_PEERS` dans `.env`, avec `172.30.0.1`, puis recréez le conteneur. Cela accorde un accès administrateur complet, y compris aux jetons et à l'arrêt de PrintSearch : ne faites confiance qu'aux appareils que vous contrôlez. N'exposez pas directement le service sur Internet. La connexion est en HTTP simple sauf configuration d'un proxy inverse terminant TLS.
 
-Chromium est inclus et Compose lui réserve `256 Mo` de mémoire partagée. Sur les NAS peu puissants, Compose limite à un le nombre d'onglets Chromium lus en même temps (`PRINTSEARCH_BROWSER_MAX_TABS=1`) ; augmentez-le à `2` ou `3` si la mémoire le permet. Les recherches navigateur peuvent prendre jusqu'à 90 secondes sur un appareil lent. Par défaut, Compose lance Chromium avec `--no-sandbox`, car certains noyaux CasaOS/Docker bloquent son sandbox ; il tourne néanmoins comme utilisateur non privilégié. Ce réglage réduit l'isolation du navigateur. Si le sandbox fonctionne sur votre hôte, définissez `PRINTSEARCH_CHROMIUM_NO_SANDBOX=0` dans le fichier `.env` pour le réactiver.
+Compose réserve `256 Mo` de mémoire partagée à Chromium et limite par défaut à un le nombre d'onglets simultanés pour les NAS peu puissants (`PRINTSEARCH_BROWSER_MAX_TABS=1` ; hors Compose, la valeur par défaut de la v0.4.0 est trois). Les recherches navigateur peuvent prendre jusqu'à 90 secondes sur un appareil lent. Compose active `--no-sandbox` par défaut car certains noyaux CasaOS/Docker bloquent le sandbox ; l'application tourne tout de même comme utilisateur non privilégié. Cela réduit l'isolation du navigateur. Définissez `PRINTSEARCH_CHROMIUM_NO_SANDBOX=0` dans `.env` pour réactiver le sandbox si l'hôte le permet.
 
-Exemple de connexion à un site (la configuration est conservée dans le volume) :
+Exemple : connecter un site depuis le CLI de l'hôte (la configuration est conservée dans le volume) :
 
 ```bash
 docker compose exec printsearch printsearch login printables --token <JETON>
 ```
 
-Arrêt : `docker compose down` (le volume et les données sont conservés). Pour supprimer aussi les données : `docker compose down -v`.
+Commandes d'administration v0.4.0 utiles (à lancer avec Docker exec) :
+
+```bash
+docker compose exec printsearch printsearch admin status
+# Si le mot de passe administrateur est perdu, arrêtez d'abord le service, puis :
+docker compose stop printsearch
+docker compose run --rm --no-deps --entrypoint /usr/local/bin/printsearch printsearch admin reset
+docker compose up -d printsearch
+```
+
+Arrêtez avec `docker compose down` (volume et données conservés). Pour supprimer aussi les données : `docker compose down -v`.
 
 ### Paquet Debian / Ubuntu (`.deb`)
 
@@ -97,6 +109,30 @@ cargo build --release --target x86_64-pc-windows-gnu
 ```
 
 L'icône est intégrée avec `windres` (fourni par `mingw-w64`) ; s'il manque, la compilation réussit quand même, simplement sans icône (un avertissement s'affiche).
+
+### Paquets compilés sur GitHub (releases)
+
+Le dépôt contient un workflow **GitHub Actions**, `.github/workflows/build.yml`, pour publier une version sans avoir trois ordinateurs. À chaque push sur `main` et à chaque pull request, il lance les tests sous Linux, macOS et Windows (les tests Windows ne bloquent pas encore le reste) et construit les paquets ; on les télécharge depuis la page de l'exécution, onglet **Actions**. Quand vous poussez une étiquette, il crée aussi la **release GitHub** :
+
+```bash
+git tag v0.4.0 && git push origin v0.4.0     # l'étiquette doit correspondre à la version de Cargo.toml
+```
+
+| Fichier de la release | Pour |
+|---|---|
+| `printsearch_<version>-1_amd64.deb` | Debian, Ubuntu et dérivés (compilé sous Ubuntu 22.04 : s'installe aussi sous Debian 12 et plus récent) |
+| `printsearch-<version>-linux-x86_64.tar.gz` | les autres distributions Linux (le binaire, le lanceur et l'icône) |
+| `printsearch-<version>-windows-x86_64.zip` | Windows 10 et plus récent : `printsearch.exe` avec son icône |
+| `printsearch-<version>-macos-universal.tar.gz` | macOS 11 et plus récent, Apple Silicon et Intel |
+| `SHA256SUMS-*.txt` | sommes de contrôle |
+
+Les notes de version sont tirées de la section de `CHANGELOG.md` et `CHANGELOG.fr.md` qui porte le numéro de la version : écrivez le changelog **avant** de poser l'étiquette.
+
+GitHub retire de temps en temps ses images de machines (`macos-14` a disparu le 2 novembre 2026), et un job qui en demande une retirée échoue aussitôt avec *« The configuration … is not supported »*. Dans ce cas, changez la ligne `runs-on:` du job concerné pour l'étiquette actuelle. La prochaine à surveiller est `ubuntu-22.04`, utilisée pour le paquet Linux afin que le `.deb` s'installe aussi sur les systèmes plus anciens : elle est retirée en avril 2027. Ensuite, utilisez `ubuntu-24.04` (le `.deb` demandera alors Debian 13, Ubuntu 24.04 ou plus récent) ou compilez dans un conteneur `debian:12`.
+
+### macOS
+
+Il n'y a pas d'installateur : sous macOS, PrintSearch est un programme lancé depuis le terminal (pas d'icône de barre d'état), et il a besoin de Chrome, Chromium, Edge ou Brave pour les sites sans API. Sur un Mac, `cargo build --release` fonctionne comme sous Linux. Le binaire de la release est signé « ad hoc » (Apple Silicon refuse les programmes non signés) mais pas notarisé par Apple : macOS le bloque donc au premier lancement s'il a été téléchargé avec un navigateur. Clic droit → *Ouvrir*, ou `xattr -d com.apple.quarantine ./printsearch`.
 
 ## Mise à jour
 
@@ -135,6 +171,43 @@ Tapez une recherche et validez avec Entrée. Les filtres sont sous la barre de r
 - La langue du menu suit celle de l'interface, appliquée au prochain démarrage.
 - Pour compiler sans icône (programme de terminal uniquement) : `cargo build --release --no-default-features`.
 
+### Premier démarrage, comptes et accès réseau
+
+La première fois que PrintSearch s'ouvre, un court **guide** (français, anglais ou allemand) vous accueille, vous demande de créer le premier compte — l'**administrateur** (un nom d'utilisateur et un mot de passe d'au moins 8 caractères) — et montre où se trouvent les choses. Vous pouvez passer le guide, ou seulement le compte (tout reste alors ouvert sur votre ordinateur, comme avant), et rejouer le guide depuis les paramètres.
+
+**Comptes.** Un administrateur ajoute des comptes dans *Paramètres → Comptes* : des **utilisateurs simples** et d'autres **administrateurs**. Chaque compte a ses **propres** favoris et collections, historique de recherche, likes et connexions aux sites (son propre jeton Thingiverse, etc.) : les comptes ne voient jamais les données des autres. Le premier compte reprend ce que vous aviez avant les comptes (bibliothèque, historique, likes, connexions). La recherche sans compte n'est possible que sur l'ordinateur lui-même (et, si vous l'autorisez, depuis le réseau : voir plus bas).
+
+| | Invité (non connecté) | Utilisateur | Administrateur |
+|---|---|---|---|
+| Recherche | sur l'ordinateur ; depuis le réseau seulement si autorisé | oui | oui |
+| Favoris, collections, historique, likes, connexions personnelles, mot de passe et export | non | oui | oui |
+| Comptes, accès réseau, navigateur de recherche, console, journaux, réglages de l'application | non | non | oui, **uniquement sur l'ordinateur qui exécute PrintSearch** |
+
+On ne peut pas supprimer ni rétrograder le dernier administrateur, ni supprimer le compte qu'on utilise. La suppression d'un compte peut aussi effacer ses données (si vous les gardez, un nouveau compte du même nom les retrouve). Un administrateur peut réinitialiser le mot de passe d'un autre compte (la personne se reconnecte) ; personne ne peut lire un mot de passe.
+
+**Accès réseau** (*Paramètres → Accès réseau*, administrateurs, sur l'ordinateur lui-même). Désactivé par défaut : seul cet ordinateur peut ouvrir PrintSearch. Activez-le pour laisser les autres ordinateurs de votre réseau local (téléphone, portable…) l'utiliser **avec leur propre compte** ; le changement s'applique tout de suite, sans redémarrage. La page affiche l'adresse à saisir sur les autres ordinateurs (par exemple `http://192.168.1.20:8787`). Outre les adresses IP des réseaux privés, les noms « .local » et les noms simples, vous pouvez ajouter d'autres noms (par exemple une adresse Tailscale). Vous pouvez aussi laisser le réseau **chercher sans compte** (rien d'autre).
+
+- **La connexion est en HTTP simple, sans chiffrement.** Mots de passe et jetons circulent en clair sur votre réseau : à utiliser chez vous ou sur un autre réseau de confiance, jamais sur un Wi-Fi public. Pour plus large, placez PrintSearch derrière un proxy inverse qui fournit le HTTPS.
+- **L'administration ne passe jamais par le réseau** : comptes, réglage réseau, navigateur de recherche, console, journaux et connexion OAuth sont refusés aux autres ordinateurs, même aux administrateurs. Utilisez l'ordinateur qui exécute PrintSearch (attention : l'ouvrir avec sa propre adresse réseau compte comme « un autre ordinateur » ; utilisez `localhost`).
+- Seules les requêtes adressées à vos propres noms sont acceptées, ce qui empêche des pages web d'autres sites d'atteindre PrintSearch via votre navigateur (« DNS rebinding ») ; les noms publics doivent être ajoutés explicitement.
+- **Ce que le mot de passe protège :** les autres personnes du même ordinateur ou du même réseau. Il ne remplace pas la protection de vos fichiers par le système : qui peut lire `config.json` et le dossier `users` peut lire les jetons qu'ils contiennent.
+- **Comment c'est conservé :** les mots de passe ne sont enregistrés que sous forme d'empreintes Argon2id ; une connexion donne une session aléatoire gardée en mémoire (2 heures sans activité, 12 heures au plus, fermée à la déconnexion, à la suppression du compte, à la réinitialisation de son mot de passe ou au redémarrage). Après 5 mots de passe erronés pour un compte (15 depuis une même adresse), la connexion fait une pause de 30 secondes, puis plus longue (jusqu'à 15 minutes) : quelqu'un qui devine sans arrêt un nom peut donc bloquer brièvement ce compte.
+- **Mot de passe administrateur perdu :** il ne peut pas être récupéré. Arrêtez PrintSearch (`printsearch quit`) et lancez `printsearch admin reset` : cela supprime les comptes administrateurs (les comptes simples et les données de chacun sont conservés) et désactive l'accès réseau ; créez ensuite un nouvel administrateur dans les paramètres. `printsearch admin status` liste les comptes.
+- `PRINTSEARCH_BIND` (une adresse) l'emporte toujours sur le réglage réseau, pour qui exécute PrintSearch sur un serveur. Sous Docker, le fichier compose utilise `PRINTSEARCH_LOCAL_PEERS` pour ne faire confiance qu'à l'adresse exacte de la passerelle, afin que l'hôte administre le conteneur sans donner les droits d'administrateur aux clients du LAN.
+
+### Exporter les paramètres
+
+*Paramètres → Exporter les paramètres* enregistre un fichier JSON avec **vos** sites connectés, le nom et le rôle de votre compte, et les préférences gardées par votre navigateur (langue, historique activé ou non, vérification automatique des mises à jour) ; pour un administrateur, il contient aussi les réglages de l'application (navigateur de recherche, accès réseau, liste des comptes avec leurs rôles). Deux options : **inclure les jetons de connexion** (secret : le fichier permet à quiconque d'utiliser vos comptes ; il demande donc votre mot de passe, vous avertit et, sous Linux et macOS, n'est lisible que par vous quand il est écrit depuis le terminal) et **inclure mes favoris et mes collections**. Aucun mot de passe ni empreinte de mot de passe, ni l'historique de recherche, n'est jamais exporté. Depuis un terminal : `printsearch settings export [chemin] [--secrets] [--library] [--user NOM]`. Il n'y a pas encore d'import : pour restaurer, recopiez les valeurs à la main.
+
+### Favoris et collections
+
+Chaque carte de résultat a une **étoile ☆** (un clic garde le modèle dans vos favoris, un second le retire) et un bouton **📁 Mes collections** qui ouvre une petite fenêtre pour cocher les collections du modèle ou en créer une nouvelle au passage. Le **bouton ★ en haut à droite** (à côté de ⚙) ouvre **Ma bibliothèque** : un onglet pour les favoris et un par collection, un champ de filtre, et renommer / supprimer pour les collections. *Exporter (JSON)* enregistre une copie de l'ensemble.
+
+- C'est **local** : tout est dans `library.json`, dans le dossier de données de l'application (`~/.local/share/printsearch/` sous Linux, `%LOCALAPPDATA%\printsearch\printsearch\data\` sous Windows), pas sur les sites ; cela fonctionne donc pour les six sites, sans compte. Ce n'est pas la même chose que *Like* ni que les collections Thingiverse en ligne.
+- Chaque modèle enregistré garde le titre, l'image, le prix et les compteurs vus au moment de l'enregistrement ; ils ne sont pas actualisés ensuite. *Ouvrir ↗* mène au site pour l'état actuel.
+- Quand le serveur écoute sur le réseau (`PRINTSEARCH_BIND`), la bibliothèque reste réservée à l'ordinateur qui exécute PrintSearch.
+- Depuis un terminal ou la console : `printsearch favorites`, `printsearch collections`, `printsearch collections show <nom>` (et `new`, `rename`, `delete`, `remove`, `export`). L'ajout de modèles se fait depuis l'interface web.
+
 ### Console et commandes
 
 **⚙ Paramètres → Paramètres avancés → Ouvrir la console** ouvre dans l'application une page de type terminal. Elle exécute **les mêmes commandes que le terminal** : tapez `help` pour les lister. `↑`/`↓` parcourent l'historique, `Tab` complète, `clear` efface l'écran, `lang en|fr` change la langue. Une commande contenant un jeton n'est jamais gardée dans l'historique et est masquée à l'écran et dans le journal.
@@ -151,6 +224,11 @@ printsearch login printables --token <JETON>
 printsearch like thingiverse 763622
 printsearch collect thingiverse <ID_COLLECTION> 763622
 
+printsearch favorites                              # vos favoris locaux (★)
+printsearch settings export --library              # exporter les paramètres (--secrets pour les jetons)
+printsearch admin status                           # les comptes et le réglage réseau
+printsearch favorites --user ann                   # les favoris d'un compte (obligatoire avec plusieurs comptes)
+printsearch collections show "Vases"               # modèles d'une de vos collections locales
 printsearch update                                 # vérifie sur GitHub s'il existe une version plus récente
 printsearch status                                 # version, navigateur, connexions, emplacement du journal
 printsearch logs                                   # 50 dernières lignes du journal (-n 200, --level warn)
@@ -172,7 +250,7 @@ printsearch browser                 # liste les navigateurs détectés et le cho
 printsearch browser edge            # chrome | edge | brave | vivaldi | chromium | auto | /chemin/du/navigateur
 ```
 
-Le navigateur tourne en arrière-plan (sans fenêtre), images désactivées pour aller plus vite ; votre navigation personnelle n'est pas touchée. Pour l'application Docker, le binaire Chromium est installé dans l'image.
+Le navigateur tourne en arrière-plan (sans fenêtre), images désactivées pour aller plus vite ; votre navigation personnelle n'est pas touchée.
 
 ## Connecter vos comptes
 
@@ -251,7 +329,7 @@ PrintSearch peut tourner sur une machine Linux sans écran (serveur domestique, 
 
    Ouvrez ensuite `http://printsearch.lan:8787` (ou l'adresse IP) depuis un autre ordinateur. `PRINTSEARCH_BIND` est une adresse IP (par défaut `127.0.0.1` : cet ordinateur seulement ; le port est toujours 8787). `PRINTSEARCH_ALLOWED_HOSTS` liste, séparés par des virgules, les noms d'hôte et adresses saisis dans les navigateurs des clients ; toute requête avec un autre `Host` ou `Origin` est refusée.
 
-**Ce que les autres ordinateurs peuvent faire.** Il n'y a pas d'authentification : quand le serveur écoute au-delà de son propre ordinateur, les clients des autres ordinateurs peuvent charger l'interface, rechercher, lire l'état des connexions (sans voir les jetons) et vérifier les mises à jour ; ils ne peuvent pas gérer les comptes ou administrer l'application. En particulier, enregistrer des jetons, Like et collections, le choix du navigateur, la console, les journaux et *Quitter* restent réservés à l'ordinateur qui fait tourner PrintSearch. Faites cette partie sur le serveur lui-même (`printsearch login …`, `printsearch browser …`) ou par un tunnel SSH (`ssh -L 8787:localhost:8787 serveur`, puis ouvrez `http://localhost:8787` : par le tunnel vous comptez comme local et avez tout). Ne placez **pas** devant PrintSearch un reverse proxy tournant sur la même machine sans authentification : ses requêtes sembleraient locales. N'exposez-le que sur un réseau de confiance, et ne redirigez jamais le port 8787 vers Internet. La connexion OAuth de Thingiverse ne fonctionne que sur le serveur lui-même (son adresse de retour est `localhost`) : utilisez-y un App Token.
+**Ce que les autres ordinateurs peuvent faire.** Les invités du réseau ne peuvent rechercher que si la recherche invitée est activée ; les utilisateurs connectés peuvent aussi accéder à leur bibliothèque, historique, likes et connexions personnelles. L'administration (comptes, accès réseau, navigateur de recherche, console, journaux, réglages de l'application et connexion OAuth) reste réservée à l'ordinateur qui exécute PrintSearch. Utilisez le serveur lui-même ou un tunnel SSH (`ssh -L 8787:localhost:8787 serveur`, puis ouvrez `http://localhost:8787`) pour administrer. Ne placez **pas** devant PrintSearch un proxy inverse non authentifié tournant sur la même machine : ses requêtes sembleraient locales. N'exposez le service que sur un réseau de confiance et ne redirigez jamais directement le port 8787 vers Internet. La connexion OAuth Thingiverse ne fonctionne que sur le serveur ; sinon, utilisez un App Token.
 
 Un service systemd minimal (`/etc/systemd/system/printsearch.service`) :
 
@@ -330,6 +408,7 @@ Quand une valeur est inconnue (par exemple les likes sur MakerWorld), les filtre
 
 ```
 src/main.rs            CLI (clap) et point d'entrée
+.github/workflows/     GitHub Actions : tests, paquets (Linux, Windows, macOS), releases
 src/app.rs             cycle de vie : instance unique, thread du serveur, icône, arrêt propre
 src/tray.rs            icône de la barre d'état / zone de notification (Windows, Linux)
 src/commands.rs        commandes partagées par le terminal et la console intégrée
@@ -339,6 +418,11 @@ src/search.rs          recherche multi-sites, fusion, filtres, tri
 src/browser.rs         lecteur de pages sans interface (détection, instance partagée, cache)
 src/providers/         un fichier par site (Thingiverse, Printables, MakerWorld) + web.rs (Thangs, Cults, MyMiniFactory)
 src/config.rs          stockage des jetons
+src/library.rs         favoris et collections locaux (library.json)
+src/admin.rs           comptes, mots de passe, sessions, frein de connexion
+src/access.rs          qui peut faire quoi (invité, utilisateur, administrateur ; ici ou sur le réseau)
+src/profile.rs         les données propres à chaque personne (historique, likes, connexions)
+src/export.rs          export des paramètres
 web/index.html         tout le front-end (intégré au binaire)
 web/icons/             icônes des sites (à remplacer puis recompiler)
 packaging/             lanceur .desktop et icône pour le .deb

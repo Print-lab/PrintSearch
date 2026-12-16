@@ -16,7 +16,9 @@ A small Rust application with a local web interface and a command-line mode: sea
 - Search **Thingiverse, Printables, MakerWorld, Thangs, Cults and MyMiniFactory** in parallel; results are interleaved by site and appear as soon as each site answers (a slow site never delays the others).
 - Filters: **sites, price (free / paid), sort (relevance / likes / downloads), minimum likes, minimum downloads, results per site**. Changing a filter re-runs the search automatically.
 - **Load more results** pagination, with a short-lived cache so repeated searches are fast.
-- **Like** and **add to collection** from the result cards (see [feature support](#feature-support)).
+- **Accounts for several people** (normal users or administrators), each with their own favorites, collections, history, likes and connections, and an optional **access from your local network** (see [First start, accounts and network access](#first-start-accounts-and-network-access)).
+- **Favorites (★) and your own collections**, saved locally: star a model or file it in one or several collections from its card, then find everything again in **★ My library** (see [Favorites and collections](#favorites-and-collections)).
+- **Like** and **add to an online Thingiverse collection** from the result cards (see [feature support](#feature-support)).
 - **Search history** under the search bar (can be turned off) and a **language setting** (English by default; French and German available).
 - Local only: the server listens on `127.0.0.1` and refuses requests that do not come from `localhost:8787` (protection against malicious web pages); your tokens never leave your computer.
 - **Runs in the background, without a terminal window:** a **tray icon** (Windows taskbar / Linux notification area) opens the interface, the console or quits the app.
@@ -55,20 +57,30 @@ With Docker Engine and the Compose plugin installed, run from the repository roo
 docker compose up -d --build
 ```
 
-Open <http://localhost:8787>. Configuration, tokens and logs are persisted in the `printsearch-data` volume. The image includes Chromium for MakerWorld, Thangs and the Thingiverse fallback; the container must be able to launch Chromium to search those sites. The app runs without a tray icon.
+Open <http://localhost:8787>. Configuration, account profiles, tokens and logs are persisted in the `printsearch-data` volume. The image includes Chromium for MakerWorld, Thangs and the Thingiverse fallback; the container must be able to launch Chromium to search those sites. The app runs without a tray icon.
 
-Compose now publishes the port on all host network interfaces (`8787:8787`): from another device on your local network, open `http://SERVER_IP:8787`. Allow port 8787 through the host firewall if needed. Private and local IP addresses are allowed by default through `@lan`; custom DNS hostnames are not. To allow a custom name, create a `.env` file next to `docker-compose.yml`, for example `PRINTSEARCH_ALLOWED_HOSTS=localhost,127.0.0.1,@lan,printsearch.home.lan`.
+Compose publishes port 8787 on all host network interfaces (`8787:8787`). From another device on your LAN, open `http://SERVER_IP:8787`; allow port 8787 through the host firewall if needed. Private/LAN IPs are accepted by default; add custom DNS names through `PRINTSEARCH_ALLOWED_HOSTS` in `.env` if needed.
 
-Without authentication, remote clients can load the interface, search, read connection status (but not token values), and check for updates; they cannot manage accounts or the application. Do not expose this service directly to the Internet: anyone reachable on your LAN can use these functions. The dedicated Docker network trusts its exact gateway for administration from the host. It uses `172.30.0.0/24`; if this overlaps with another network, change both the subnet and `PRINTSEARCH_LOCAL_PEERS` together.
+**Set up the administrator from the Docker host:** the dedicated Docker bridge trusts its exact gateway (`172.30.0.1`) as a local peer, so open the interface on the host at <http://localhost:8787> to create the first administrator and administer PrintSearch. Remote LAN clients must sign in with their own accounts to search by default; optional guest search can be enabled in Network settings. Administration remains local-only except for exact IPs explicitly trusted through `PRINTSEARCH_LOCAL_PEERS`.
 
-The built-in console is under **Settings → Advanced settings → Open the console**. It accepts commands such as `search`, `logs`, `status`, `browser` and `update`. Admin commands from another LAN device are denied by default. To enable the console from a trusted device, set `PRINTSEARCH_LOCAL_PEERS` to its fixed IP **and** the Docker gateway in the container environment (or in `.env` if CasaOS loads it), for example `PRINTSEARCH_LOCAL_PEERS=172.30.0.1,192.168.1.50`. Replace `192.168.1.50` with the client device's IP, then recreate/restart the container. This grants those IPs full administrative access, including tokens and stopping PrintSearch, so only trust devices you control.
+The built-in console is under **Settings → Advanced settings → Open the console**. It accepts the same commands as the CLI. To use it from a remote trusted device, add its fixed IP to `PRINTSEARCH_LOCAL_PEERS` in `.env` alongside `172.30.0.1`, then recreate the container. This grants full admin access, including tokens and stopping PrintSearch; trust only devices you control. Do not expose this service directly to the Internet. The connection is plain HTTP unless you configure a TLS-terminating reverse proxy.
 
-Chromium is included and Compose allocates `256 MB` of shared memory to it. For low-memory NAS devices, Compose limits concurrent Chromium tabs to one (`PRINTSEARCH_BROWSER_MAX_TABS=1`); raise it to `2` or `3` if memory allows. Browser-backed searches can take up to 90 seconds on slow hardware. Compose enables Chromium's `--no-sandbox` by default because some CasaOS/Docker kernels block its namespace sandbox; it still runs as an unprivileged user. This weakens browser isolation. If sandboxing works on your host, set `PRINTSEARCH_CHROMIUM_NO_SANDBOX=0` in `.env` to turn it back on.
+Compose allocates `256 MB` of shared memory for Chromium and limits concurrent tabs to one by default for low-memory NAS devices (`PRINTSEARCH_BROWSER_MAX_TABS=1`; the v0.4.0 default outside Compose is three). Browser-backed searches can take up to 90 seconds on slow hardware. Compose enables Chromium's `--no-sandbox` by default because some CasaOS/Docker kernels block its namespace sandbox; the app still runs as an unprivileged user. This weakens browser isolation. Set `PRINTSEARCH_CHROMIUM_NO_SANDBOX=0` in `.env` to turn sandboxing back on if supported by your host.
 
-Example: connect a site (the configuration is retained in the volume):
+Example: connect a site from the host CLI (the configuration is retained in the volume):
 
 ```bash
 docker compose exec printsearch printsearch login printables --token <TOKEN>
+```
+
+Useful v0.4.0 admin commands (run from a Docker exec shell):
+
+```bash
+docker compose exec printsearch printsearch admin status
+# If the administrator password is lost, stop the service first, then:
+docker compose stop printsearch
+docker compose run --rm --no-deps --entrypoint /usr/local/bin/printsearch printsearch admin reset
+docker compose up -d printsearch
 ```
 
 Stop with `docker compose down` (the volume and its data are kept). To remove the data too, run `docker compose down -v`.
@@ -97,6 +109,30 @@ cargo build --release --target x86_64-pc-windows-gnu
 ```
 
 The icon is embedded with `windres` (included in `mingw-w64`); if it is missing, the build still succeeds, just without the icon (a warning is printed).
+
+### Packages built on GitHub (releases)
+
+The repository has a **GitHub Actions** workflow, `.github/workflows/build.yml`, so that you do not need three computers to publish a version. At every push to `main` and every pull request it runs the tests on Linux, macOS and Windows (the Windows tests do not block the rest yet) and builds the packages; they can be downloaded from the run's page in the **Actions** tab. When you push a tag, it also creates the **GitHub release**:
+
+```bash
+git tag v0.4.0 && git push origin v0.4.0     # the tag must match the version in Cargo.toml
+```
+
+| File of the release | For |
+|---|---|
+| `printsearch_<version>-1_amd64.deb` | Debian, Ubuntu and derivatives (built on Ubuntu 22.04: also installs on Debian 12 and later) |
+| `printsearch-<version>-linux-x86_64.tar.gz` | other Linux distributions (the binary, the launcher and the icon) |
+| `printsearch-<version>-windows-x86_64.zip` | Windows 10 and later: `printsearch.exe` with its icon |
+| `printsearch-<version>-macos-universal.tar.gz` | macOS 11 and later, Apple Silicon and Intel |
+| `SHA256SUMS-*.txt` | checksums |
+
+The release notes are taken from the section of `CHANGELOG.md` and `CHANGELOG.fr.md` that has the version's number: write the changelog **before** tagging.
+
+GitHub retires its machine images from time to time (`macos-14` went on 2 November 2026), and a job that asks for a retired one fails at once with *"The configuration … is not supported"*. When that happens, change the `runs-on:` line of that job to the current label. The next one to watch is `ubuntu-22.04`, used for the Linux package so that the `.deb` also installs on older systems: it is retired in April 2027. After that, use `ubuntu-24.04` (the `.deb` then needs Debian 13, Ubuntu 24.04 or later) or build inside a `debian:12` container.
+
+### macOS
+
+There is no installer: on macOS PrintSearch is a program run from the terminal (no tray icon), and it needs Chrome, Chromium, Edge or Brave for the sites that have no API. On a Mac, `cargo build --release` works as on Linux. The binary of the release is signed *ad hoc* (Apple Silicon refuses unsigned programs) but not notarized by Apple, so macOS blocks it the first time it is downloaded with a browser: right-click → *Open*, or `xattr -d com.apple.quarantine ./printsearch`.
 
 ## Updating
 
@@ -135,6 +171,43 @@ Type a query, press Enter. Use the filter row under the search bar; the ⚙ butt
 - The menu language follows the interface language, applied at the next start.
 - To build without the tray (terminal-only program): `cargo build --release --no-default-features`.
 
+### First start, accounts and network access
+
+The first time PrintSearch opens, a short **guide** (English, French or German) welcomes you, asks you to create the first account — the **administrator** (a user name and a password of at least 8 characters) — and shows where things are. You can skip the guide, or just the account (everything then stays open on your computer, as before), and replay the guide from the settings.
+
+**Accounts.** An administrator can add accounts in *Settings → Accounts*: **normal users** and other **administrators**. Each account has its **own** favorites and collections, search history, likes, and connections to the sites (their own Thingiverse token, etc.): accounts never see each other's data. The first account takes over what you had before accounts existed (library, history, likes, connections). Searching works without an account only at the computer itself (and, if you allow it, from the network: see below).
+
+| | Guest (not signed in) | User | Administrator |
+|---|---|---|---|
+| Search | at the computer; from the network only if allowed | yes | yes |
+| Favorites, collections, history, likes, own connections, own password and export | no | yes | yes |
+| Accounts, network access, search browser, console, logs, application settings | no | no | yes, **on the computer running PrintSearch only** |
+
+Administrators cannot delete or demote the last administrator, nor delete the account they are using. Deleting an account can also delete its data (if you keep it, a new account with the same name gets it back). An administrator can reset another account's password (the person signs in again); nobody can read a password.
+
+**Network access** (*Settings → Network access*, administrators, on the computer itself). Off by default: only this computer can open PrintSearch. Turn it on to let other computers of your local network (phone, laptop…) use it **with their own account**; the change applies at once, without restarting. The settings page shows the address to type on the other computers (for example `http://192.168.1.20:8787`). Besides IP addresses of private networks, `.local` names and plain host names, you can add other names (for example a Tailscale address). You can also let the network **search without an account** (nothing else).
+
+- **The connection is plain HTTP, without encryption.** Passwords and tokens travel in clear on your network: use it at home or on another network you trust, never on public Wi-Fi. For anything wider, put PrintSearch behind a reverse proxy that provides HTTPS.
+- **Administration never travels over the network**: accounts, network setting, search browser, console, logs and OAuth login are refused to other computers, even to administrators. Use the computer that runs PrintSearch (note: opening it with its own network address counts as "another computer"; use `localhost`).
+- Only requests addressed to your own names are accepted, which keeps web pages of other sites from reaching PrintSearch through your browser ("DNS rebinding"); public names must be added explicitly.
+- **What the password protects:** other people of the same computer or network. It does not replace your operating system's protection of your own files: whoever can read `config.json` and the `users` folder can read the tokens in them.
+- **How it is kept:** passwords are stored as Argon2id hashes only; a sign-in gives a random session kept in memory (2 hours without activity, 12 hours at most, closed when you sign out, delete the account, reset its password, or restart). After 5 wrong passwords for an account (15 from one address) the sign-in pauses for 30 seconds, then longer (up to 15 minutes): someone who keeps guessing a name can therefore briefly lock that account.
+- **Lost administrator password:** it cannot be recovered. Stop PrintSearch (`printsearch quit`) and run `printsearch admin reset`: it removes the administrator accounts (normal accounts and everybody's data are kept) and turns network access off; then create a new administrator in the settings. `printsearch admin status` lists the accounts.
+- `PRINTSEARCH_BIND` (an address) still overrides the network setting, for people who run PrintSearch on a server. In Docker, the compose file uses `PRINTSEARCH_LOCAL_PEERS` to trust only the exact bridge gateway, so the host can administer the container without making LAN clients administrators.
+
+### Exporting the settings
+
+*Settings → Export the settings* saves a JSON file with **your** connected sites, your account name and role, and the preferences kept by your browser (language, history on/off, automatic update check); for an administrator it also holds the application settings (search browser, network access, list of accounts with their roles). Two options: **include the connection tokens** (secret: the file lets anyone use your accounts, so it asks for your password, warns you, and on Linux and macOS is readable by you only when written from the terminal) and **include my favorites and collections**. No password or password hash and no search history are ever exported. From a terminal: `printsearch settings export [path] [--secrets] [--library] [--user NAME]`. There is no import yet: to restore, copy the values back by hand.
+
+### Favorites and collections
+
+Every result card has a **☆ star** (click to keep the model in your favorites, click again to remove it) and a **📁 My collections** button that opens a small window to tick the collections the model belongs to, or to create a new one on the spot. The **★ button at the top right** (next to ⚙) opens **My library**: a tab for the favorites and one per collection, a filter box, and rename / delete for collections. *Export (JSON)* saves a copy of everything.
+
+- This is **local**: it is stored in `library.json` in the application's data folder (`~/.local/share/printsearch/` on Linux, `%LOCALAPPDATA%\printsearch\printsearch\data\` on Windows), not on the sites, so it works for all six sites and needs no account. It is different from *Like* and from the online Thingiverse collections.
+- Each saved model keeps the title, picture, price and counters seen when you saved it; they are not refreshed afterwards. *Open ↗* takes you to the site for the current state.
+- When the server listens on the network (`PRINTSEARCH_BIND`), the library stays reserved to the computer running PrintSearch.
+- From a terminal or the console: `printsearch favorites`, `printsearch collections`, `printsearch collections show <name>` (also `new`, `rename`, `delete`, `remove`, `export`). Adding models is done from the web interface.
+
 ### Console and commands
 
 **⚙ Settings → Advanced settings → Open the console** opens a terminal-like page inside the app. It runs **the same commands as the terminal**: type `help` to list them. `↑`/`↓` browse your history, `Tab` completes, `clear` clears the screen, `lang en|fr` changes the language. Commands containing a token are never kept in the history and are masked on screen and in the log.
@@ -151,6 +224,11 @@ printsearch login printables --token <TOKEN>
 printsearch like thingiverse 763622
 printsearch collect thingiverse <COLLECTION_ID> 763622
 
+printsearch favorites                              # your local favorites (★)
+printsearch settings export --library              # export the settings (add --secrets for the tokens)
+printsearch admin status                           # the accounts and the network setting
+printsearch favorites --user ann                   # a given account's favorites (needed with several accounts)
+printsearch collections show "Vases"               # models of one of your local collections
 printsearch update                                 # check GitHub for a newer version
 printsearch status                                 # version, browser, connections, log location
 printsearch logs                                   # last 50 log lines (-n 200, --level warn)
@@ -172,7 +250,7 @@ printsearch browser                 # lists detected browsers and the current ch
 printsearch browser edge            # chrome | edge | brave | vivaldi | chromium | auto | /path/to/browser
 ```
 
-The browser runs in the background (no window), with images disabled for speed; your own browsing is untouched. For the Docker deployment, the Chromium executable is installed in the image.
+The browser runs in the background (no window), with images disabled for speed; your own browsing is untouched.
 
 ## Connecting your accounts
 
@@ -251,7 +329,7 @@ PrintSearch can run on a headless Linux machine (a home server, a Raspberry Pi�
 
    Then open `http://printsearch.lan:8787` (or the IP address) from another computer. `PRINTSEARCH_BIND` is an IP address (default `127.0.0.1`: this computer only; the port is always 8787). `PRINTSEARCH_ALLOWED_HOSTS` lists, comma-separated, the host names and addresses typed in the clients' browsers; a request with any other `Host` or `Origin` is refused.
 
-**What other computers can do.** There is no authentication, so when the server listens beyond its own computer, clients on other computers can load the interface, search, read connection status (never token values), and check for updates; they cannot manage accounts or administer the app. In particular, saving tokens, Like and collections, browser choice, the console, logs and *Quit* stay reserved to the computer running PrintSearch. Do that part on the server itself (`printsearch login …`, `printsearch browser …`) or through an SSH tunnel (`ssh -L 8787:localhost:8787 server`, then open `http://localhost:8787`: through the tunnel you count as local and have everything). Do **not** put a reverse proxy running on the same machine in front of PrintSearch without authentication: its requests would look local. Only expose it on a network you trust, and never forward port 8787 to the Internet. The Thingiverse OAuth login only works on the server itself (its return address is `localhost`): use an App Token there.
+**What other computers can do.** Guests on the network can only search if guest search is enabled; signed-in users can also use their own library, history, likes and site connections. Administration (accounts, network settings, search browser, console, logs, application settings and OAuth login) stays reserved to the computer running PrintSearch. Use the server itself or an SSH tunnel (`ssh -L 8787:localhost:8787 server`, then open `http://localhost:8787`) for administration. Do **not** put an unauthenticated reverse proxy running on the same machine in front of PrintSearch: its requests look local. Only expose it on a network you trust, and never forward port 8787 directly to the Internet. The Thingiverse OAuth login only works on the server itself; use an App Token otherwise.
 
 A minimal systemd service (`/etc/systemd/system/printsearch.service`):
 
@@ -330,6 +408,7 @@ When a value is unknown (for example likes on MakerWorld), the "min likes / min 
 
 ```
 src/main.rs            CLI (clap) and entry point
+.github/workflows/     GitHub Actions: tests, packages (Linux, Windows, macOS), releases
 src/app.rs             lifecycle: single instance, server thread, tray icon, clean shutdown
 src/tray.rs            tray / notification-area icon (Windows, Linux)
 src/commands.rs        commands shared by the terminal and the in-app console
@@ -339,6 +418,11 @@ src/search.rs          multi-site search, merging, filters, sorting
 src/browser.rs         headless browser reader (detection, single shared instance, cache)
 src/providers/         one file per site (Thingiverse, Printables, MakerWorld) + web.rs (Thangs, Cults, MyMiniFactory)
 src/config.rs          token storage
+src/library.rs         local favorites and collections (library.json)
+src/admin.rs           accounts, passwords, sessions, login brake
+src/access.rs          who may do what (guest, user, administrator; here or on the network)
+src/profile.rs         each person's own data (history, likes, connections)
+src/export.rs          export of the settings
 web/index.html         the whole front-end (embedded in the binary)
 web/icons/             site icons (replace to change them, then rebuild)
 packaging/             .desktop launcher and icon for the .deb

@@ -12,6 +12,17 @@ fn quit_tx() -> &'static watch::Sender<bool> {
     QUIT.get_or_init(|| watch::channel(false).0)
 }
 
+static REBIND: OnceLock<watch::Sender<u64>> = OnceLock::new();
+
+fn rebind_tx() -> &'static watch::Sender<u64> {
+    REBIND.get_or_init(|| watch::channel(0).0)
+}
+
+/// The network setting changed: the server stops listening and listens again on the new address (see `serve`).
+pub fn request_rebind() {
+    rebind_tx().send_modify(|v| *v += 1);
+}
+
 /// Asks the application to shut down cleanly (tray menu, `quit` command, Ctrl+C…).
 pub fn request_quit() {
     if !quit_tx().send_replace(true) {
@@ -34,6 +45,7 @@ pub fn run(open: bool, tray: bool, foreground: bool) -> Result<()> {
         return Ok(());
     }
     let _ = foreground;
+    crate::net::set_lan(crate::config::Config::load().network.lan); // network access chosen in the settings
     let ip = crate::net::bind_ip()?;
     let listener = match TcpListener::bind(std::net::SocketAddr::new(ip, crate::net::PORT)) {
         Ok(l) => l,
@@ -152,16 +164,58 @@ async fn serve(listener: TcpListener, open: bool) -> Result<()> {
         }
     }
 
-    let result = tokio::select! {
-        r = crate::server::run(listener, open) => r,
-        _ = async { wait_quit().await; tokio::time::sleep(Duration::from_secs(6)).await; } => {
-            log_warn!("shutdown took too long: exiting anyway");
-            Ok(())
+    // One server run per listening address: when network access is turned on or off in the settings, the run ends and a new
+    // one starts on the new address (requests in progress are given 15 seconds to finish).
+    let mut listener = Some(listener);
+    let mut first = true;
+    let result = loop {
+        let rx = rebind_tx().subscribe();
+        let mut rx_late = rx.clone();
+        let l = listener.take().expect("a listener to serve on");
+        let run = tokio::select! {
+            r = crate::server::run(l, open && first, rx) => Some(r),
+            _ = async { wait_quit().await; tokio::time::sleep(Duration::from_secs(6)).await; } => {
+                log_warn!("shutdown took too long: exiting anyway");
+                break Ok(());
+            }
+            _ = async { let _ = rx_late.changed().await; tokio::time::sleep(Duration::from_secs(15)).await; } => {
+                log_warn!("requests in progress did not finish: listening again anyway");
+                None
+            }
+        };
+        first = false;
+        if let Some(Err(e)) = run {
+            break Err(e);
+        }
+        if *quit_tx().borrow() {
+            break Ok(());
+        }
+        match rebind_listener().await {
+            Ok(l) => listener = Some(l),
+            Err(e) => break Err(e),
         }
     };
     crate::browser::shutdown(); // close the background browser: no orphan process
     log_info!("PrintSearch stopped");
     result
+}
+
+/// Listens again, on the address the settings now ask for. When that address cannot be used, falls back to this computer only.
+async fn rebind_listener() -> Result<TcpListener> {
+    let ip = crate::net::bind_ip()?;
+    let addr = std::net::SocketAddr::new(ip, crate::net::PORT);
+    let mut last = None;
+    for _ in 0..30 {
+        match TcpListener::bind(addr) {
+            Ok(l) => return Ok(l),
+            Err(e) => last = Some(e), // the previous listener may take a moment to release the port
+        }
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+    let e = last.expect("at least one attempt");
+    log_warn!("cannot listen on {addr} ({e}): back to this computer only");
+    crate::net::set_lan(false);
+    Ok(TcpListener::bind(std::net::SocketAddr::new(std::net::Ipv4Addr::LOCALHOST.into(), crate::net::PORT))?)
 }
 
 /// Server in a thread, tray icon in the main thread (which must run its message loop).

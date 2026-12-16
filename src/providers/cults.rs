@@ -84,7 +84,11 @@ impl Provider for Cults {
 fn to_model(r: &Value) -> Model {
     let short = text(r, "shortUrl").unwrap_or_default();
     let url = text(r, "url").filter(|u| !u.is_empty()).unwrap_or_else(|| short.clone());
-    let id = short.trim_end_matches('/').rsplit('/').next().unwrap_or("").trim_start_matches(':').to_string();
+    let from = |u: &str| u.trim_end_matches('/').rsplit('/').next().unwrap_or("").trim_start_matches(':').to_string();
+    let mut id = from(&short);
+    if id.is_empty() {
+        id = from(&url); // without a short address, the last part of the page address still tells models apart
+    }
     Model {
         site: Site::Cults3d,
         id,
@@ -100,6 +104,13 @@ fn to_model(r: &Value) -> Model {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn id_falls_back_to_the_page_address() {
+        let m = to_model(&serde_json::json!({ "name": "x", "url": "https://cults3d.com/en/3d-model/art/vase" }));
+        assert_eq!(m.id, "vase");
+        assert!(to_model(&serde_json::json!({ "name": "x" })).id.is_empty(), "nothing to go on: the search ignores it");
+    }
+
     use super::*;
 
     #[test]

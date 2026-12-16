@@ -5,23 +5,38 @@
 All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## [0.4.0] - 2026-12-16
 
 ### Added
-- Multi-stage Docker image and Docker Compose setup with Chromium, persistent storage and an unprivileged runtime user.
+- **First-start guide.** The first time PrintSearch opens, a short guide (English, French or German) welcomes you, creates the first account (the administrator), shows how searching, ★ favorites, 📁 collections and the settings work, then disappears. *Show the guide again* in the settings replays it.
+- **Accounts for several people**, normal users or administrators, added by an administrator in *Settings → Accounts* (add, change the role, reset a password, delete with or without the data). Each account has its **own** favorites and collections, search history (now kept by the server, not by the browser), likes (a liked model stays liked) and connections to the sites: liking or filing a model uses the account's own Thingiverse/… token. Accounts never see each other's data. The first account takes over the library, history, likes and connections that existed before accounts. Passwords are Argon2id hashes only; sessions are random tokens held in memory (cookie `HttpOnly`, 2 h idle / 12 h maximum), closed on sign-out, password change (the other sessions), password reset and deletion of the account; the sign-in pauses after 5 wrong passwords for an account or 15 from one address (30 s, doubling up to 15 min). The last administrator cannot be deleted or demoted.
+- **Who can do what.** Once an account exists, everybody signs in, the administrator included: library, history and likes are personal and need a sign-in; a guest can only search, and only at the computer unless you allow it from the network. The settings page is open to every signed-in account; the administration parts (accounts, network access, search browser, console, logs, application settings) are for administrators, on the computer running PrintSearch. Passwords are Argon2id hashes only. Lost administrator password: stop PrintSearch and run `printsearch admin reset`.
+- **Network access** (*Settings → Network access*, administrators): let the other computers of the local network use PrintSearch with their own account — applied at once, without restarting — with the address to type shown in the settings, extra host names (private IP addresses, `.local` names and plain names work by themselves), and an option to let the network search without an account. Off by default; `PRINTSEARCH_BIND` still takes precedence. The connection is plain HTTP: the settings say so and ask for confirmation. **Administration (accounts, network, search browser, console, logs, OAuth login) is refused to other computers, whatever the account.**
+- **Export of all the settings** (JSON): *Settings → Export the settings*, or `printsearch settings export [path] [--secrets] [--library] [--user NAME]`. Contains your connected sites, account name and role and the browser-side preferences (and, for an administrator, the search browser, network access and list of accounts); the connection tokens and the library are included only on request (tokens need your password and a warning is shown; on Linux and macOS the file written from the terminal is then readable by you only). No password or hash, and no search history, is ever exported.
+- **Packages and releases built on GitHub.** A GitHub Actions workflow (`.github/workflows/build.yml`) runs the tests on Linux, macOS and Windows and builds the **Linux** `.deb` and `.tar.gz`, the **Windows** `.zip` (`printsearch.exe`, with its icon) and one **universal macOS** binary (Apple Silicon + Intel, signed ad hoc, macOS 11 or later). When a `v…` tag is pushed, it attaches them, with their checksums and the release notes taken from these changelogs, to a GitHub release.
+- Commands: `admin status` (accounts and network setting), `admin reset` (removes the administrator accounts and turns network access off; PrintSearch must be stopped), `--user NAME` for `favorites`, `collections` and `settings export` when there are several accounts.
 
-### Security
-- Compose publishes on the local network; remote requests remain limited to searching, while the exact Docker gateway is trusted to allow administration from the host.
-- Default allowed hosts include local/private IP addresses but not arbitrary DNS names.
+### Changed
+- **Upgrading from 0.3.5 loses nothing.** Until you create an account, PrintSearch works exactly as before. The first account (created by the guide at the first start, or in the settings) takes over the library, favorites, collections, likes, connections to the sites and search history you had.
+- The search history is now kept by the server for each person, not by the browser (the history of your browser moves to the first account).
+- Faster and lighter: the page is sent with a fingerprint (`ETag`), so a browser that already has it receives nothing; the icons are cached for a day; the library file is written only when something really changed, without copying and comparing the whole library on every click; the release build uses link-time optimisation and strips the binary.
+- Docker keeps its NAS-oriented browser settings: configurable CDP timeout and 90-second page reads, dynamic Chromium user-agent matching, up to three tabs by default (Compose uses one), and opt-in `--no-sandbox` for container hosts that require it.
 
-### Improved
-- 256 MiB shared memory allocation reduces Chromium failures caused by Docker's small default limit.
-- Compose defaults to Chromium's `--no-sandbox` for CasaOS/Docker hosts that block its namespace sandbox; non-Docker installs keep sandboxing enabled. Chromium still runs as an unprivileged user.
-- Compose defaults to one concurrent Chromium tab to reduce memory pressure on NAS devices; it remains configurable up to three tabs.
-- CDP communication timeout increased from 10 to 30 seconds and page-reading timeout raised to 90 seconds to reduce timeouts on slower hardware.
+## [0.3.5] - 2026-12-11
+
+### Added
+- **Local favorites (★) and collections.** Every result card has a **★** button to keep the model in your favorites, and a **📁 My collections** button to put it in one or several collections of your own (create them on the spot). A new **★ My library** page (button next to ⚙, `#bibliotheque`) lists your favorites and each collection, with a filter box, rename / delete for collections, *Remove from this collection*, and an **Export (JSON)** button. Works for all six sites.
+- Everything is stored **on your computer** in `library.json` (data folder, next to the logs), not on the sites, and keeps the title, author, picture, price and counters seen when you saved the model, so the library is readable offline. The file is repaired if edited by hand and set aside as `library.json.bad` if corrupted; it is limited to 10,000 models and 200 collections.
+- Commands `favorites` (`favorites remove <site> <id>`) and `collections` (`show`, `new`, `rename`, `delete`, `remove`, `export`) in the terminal and the console; `status` shows the library size. The command line and the running application share the same file.
+- The library is **reserved to the computer running PrintSearch**: other computers reaching a network-listening server cannot read or change it, and the interface hides the ★ buttons for them.
 
 ### Fixed
-- The image build now uses `Cargo.lock` to pin dependency versions.
+- A search result with **no identifier or address** (for example a Cults answer without a short link) is ignored: such results used to collapse into a single card and could not be opened. Thingiverse API results without a `public_url` now get their address built from the model number, and Cults falls back to the page address for the identifier.
+- The `like` and `collect` commands (terminal and console) now check the identifiers before putting them in an API address, as the web interface already did.
+
+### Changed
+- Two quick clicks on ★ / 📁 are applied in the order of the clicks; the library page draws 60 cards at a time (*Load more*) so that a large library stays fast; the library file is not rewritten when a request changes nothing, and it is read and written off the server's main threads.
+- The online Thingiverse button is now labelled **＋ Thingiverse collection**, to tell it apart from your local collections. The `collect` command description says the same.
 
 ## [0.3.0] - 2026-11-22
 
@@ -112,6 +127,8 @@ Initial release.
 - English and French interface (English by default) and a search history that can be turned off.
 - Packaging: `.deb` metadata, launcher and icon; Windows build. Released under the GPL v3.
 
+[0.4.0]: https://github.com/Print-lab/PrintSearch/releases/tag/v0.4.0
+[0.3.5]: https://github.com/Print-lab/PrintSearch/releases/tag/v0.3.5
 [0.3.0]: https://github.com/Print-lab/PrintSearch/releases/tag/v0.3.0
 [0.2.0]: https://github.com/Print-lab/PrintSearch/releases/tag/v0.2.0
 [0.1.0]: https://github.com/Print-lab/PrintSearch/releases/tag/v0.1.0

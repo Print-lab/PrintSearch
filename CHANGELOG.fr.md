@@ -5,23 +5,38 @@
 Les changements notables du projet sont consignés ici.
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le projet utilise le [versionnage sémantique](https://semver.org/lang/fr/).
 
-## Non publié
+## [0.4.0] - 2026-12-16
 
 ### Ajouté
-- Image Docker multi-stage et configuration Docker Compose, avec Chromium, volume persistant et exécution sans privilèges.
+- **Guide de premier démarrage.** La première fois que PrintSearch s'ouvre, un court guide (français, anglais ou allemand) vous accueille, crée le premier compte (l'administrateur), montre comment fonctionnent la recherche, les favoris ★, les collections 📁 et les paramètres, puis disparaît. *Revoir le guide* dans les paramètres le rejoue.
+- **Comptes pour plusieurs personnes**, utilisateurs simples ou administrateurs, ajoutés par un administrateur dans *Paramètres → Comptes* (ajouter, changer le rôle, réinitialiser un mot de passe, supprimer avec ou sans les données). Chaque compte a ses **propres** favoris et collections, son historique de recherche (désormais conservé par le serveur, pas par le navigateur), ses likes (un modèle liké le reste) et ses connexions aux sites : liker ou classer un modèle utilise le jeton Thingiverse/… du compte. Les comptes ne voient jamais les données des autres. Le premier compte reprend la bibliothèque, l'historique, les likes et les connexions d'avant les comptes. Les mots de passe ne sont que des empreintes Argon2id ; les sessions sont des jetons aléatoires gardés en mémoire (cookie `HttpOnly`, 2 h d'inactivité / 12 h maximum), fermées à la déconnexion, au changement de mot de passe (les autres sessions), à la réinitialisation du mot de passe et à la suppression du compte ; la connexion fait une pause après 5 mots de passe erronés pour un compte ou 15 depuis une même adresse (30 s, doublée jusqu'à 15 min). Le dernier administrateur ne peut être ni supprimé ni rétrogradé.
+- **Qui peut faire quoi.** Dès qu'un compte existe, tout le monde se connecte, administrateur compris : bibliothèque, historique et likes sont personnels et demandent une connexion ; un invité peut seulement chercher, et seulement sur l'ordinateur sauf si vous l'autorisez depuis le réseau. La page des paramètres est ouverte à tout compte connecté ; les parties d'administration (comptes, accès réseau, navigateur de recherche, console, journaux, réglages de l'application) sont réservées aux administrateurs, sur l'ordinateur qui exécute PrintSearch. Les mots de passe ne sont que des empreintes Argon2id. Mot de passe administrateur perdu : arrêtez PrintSearch et lancez `printsearch admin reset`.
+- **Accès réseau** (*Paramètres → Accès réseau*, administrateurs) : laisser les autres ordinateurs du réseau local utiliser PrintSearch avec leur propre compte — appliqué tout de suite, sans redémarrage — avec l'adresse à saisir affichée dans les paramètres, des noms d'hôtes supplémentaires (adresses IP privées, noms « .local » et noms simples fonctionnent seuls) et une option pour laisser le réseau chercher sans compte. Désactivé par défaut ; `PRINTSEARCH_BIND` garde la priorité. La connexion est en HTTP simple : les paramètres le disent et demandent confirmation. **L'administration (comptes, réseau, navigateur de recherche, console, journaux, connexion OAuth) est refusée aux autres ordinateurs, quel que soit le compte.**
+- **Export de tous les paramètres** (JSON) : *Paramètres → Exporter les paramètres*, ou `printsearch settings export [chemin] [--secrets] [--library] [--user NOM]`. Contient vos sites connectés, le nom et le rôle de votre compte et les préférences du navigateur (et, pour un administrateur, le navigateur de recherche, l'accès réseau et la liste des comptes) ; les jetons de connexion et la bibliothèque ne sont inclus que sur demande (les jetons demandent votre mot de passe et un avertissement s'affiche ; sous Linux et macOS, le fichier écrit depuis le terminal n'est alors lisible que par vous). Aucun mot de passe ni empreinte, ni l'historique de recherche, n'est jamais exporté.
+- **Paquets et releases compilés sur GitHub.** Un workflow GitHub Actions (`.github/workflows/build.yml`) lance les tests sous Linux, macOS et Windows et construit le `.deb` et le `.tar.gz` **Linux**, le `.zip` **Windows** (`printsearch.exe`, avec son icône) et un binaire **macOS universel** (Apple Silicon + Intel, signé « ad hoc », macOS 11 ou plus récent). Quand une étiquette `v…` est poussée, il les joint, avec leurs sommes de contrôle et les notes de version tirées de ces changelogs, à une release GitHub.
+- Commandes : `admin status` (comptes et réglage réseau), `admin reset` (supprime les comptes administrateurs et désactive l'accès réseau ; PrintSearch doit être arrêté), `--user NOM` pour `favorites`, `collections` et `settings export` quand il y a plusieurs comptes.
 
-### Sécurité
-- L'écoute Compose est publiée sur le réseau local ; les requêtes distantes restent limitées à la recherche, tandis que la passerelle Docker exacte est reconnue pour permettre l'administration depuis l'hôte.
-- Les noms d'hôte acceptés par défaut couvrent les adresses IP locales/privées, mais pas les domaines DNS arbitraires.
+### Modifié
+- **La mise à jour depuis la 0.3.5 ne fait rien perdre.** Tant que vous ne créez pas de compte, PrintSearch fonctionne exactement comme avant. Le premier compte (créé par le guide au premier démarrage, ou dans les paramètres) reprend la bibliothèque, les favoris, les collections, les likes, les connexions aux sites et l'historique de recherche que vous aviez.
+- L'historique de recherche est désormais gardé par le serveur pour chaque personne, et non plus par le navigateur (l'historique de votre navigateur passe au premier compte).
+- Plus rapide et plus léger : la page est envoyée avec une empreinte (`ETag`), donc un navigateur qui l'a déjà ne reçoit rien ; les icônes sont gardées en cache un jour ; le fichier de la bibliothèque n'est réécrit que si quelque chose a vraiment changé, sans copier ni comparer toute la bibliothèque à chaque clic ; la version release utilise l'optimisation à l'édition de liens et retire les symboles du binaire.
+- Docker conserve ses réglages navigateur adaptés aux NAS : délai CDP configurable et lecture des pages jusqu'à 90 secondes, agent utilisateur Chromium correspondant à la version installée, jusqu'à trois onglets par défaut (un sous Compose) et `--no-sandbox` activable si l'hôte conteneur l'exige.
 
-### Amélioré
-- Espace mémoire partagé de 256 Mio pour réduire les échecs de Chromium dus à la limite Docker par défaut.
-- Configuration Compose adaptée aux hôtes CasaOS/Docker qui bloquent le sandbox Chromium : l'option `--no-sandbox` est activée par défaut dans Compose, mais reste désactivée pour les installations hors Docker. Le navigateur tourne toujours comme utilisateur non privilégié.
-- Limite par défaut d'un onglet Chromium simultané dans Compose pour réduire la pression mémoire sur les NAS ; elle reste configurable jusqu'à trois onglets.
-- Délai de communication CDP porté de 10 à 30 secondes et délai de lecture de page porté à 90 secondes pour réduire les timeouts sur du matériel lent.
+## [0.3.5] - 2026-12-11
+
+### Ajouté
+- **Favoris (★) et collections en local.** Chaque carte de résultat a un bouton **★** pour garder le modèle dans vos favoris, et un bouton **📁 Mes collections** pour le ranger dans une ou plusieurs collections à vous (à créer au passage). Une nouvelle page **★ Ma bibliothèque** (bouton à côté de ⚙, `#bibliotheque`) liste vos favoris et chaque collection, avec un champ de filtre, renommer / supprimer une collection, *Retirer de cette collection* et un bouton **Exporter (JSON)**. Fonctionne pour les six sites.
+- Tout est enregistré **sur votre ordinateur**, dans `library.json` (dossier de données, à côté des journaux), pas sur les sites ; le titre, l'auteur, l'image, le prix et les compteurs vus à l'enregistrement sont conservés, la bibliothèque reste donc lisible hors ligne. Le fichier est réparé s'il a été modifié à la main et mis de côté sous `library.json.bad` s'il est corrompu ; limite de 10 000 modèles et 200 collections.
+- Commandes `favorites` (`favorites remove <site> <id>`) et `collections` (`show`, `new`, `rename`, `delete`, `remove`, `export`) dans le terminal et la console ; `status` indique la taille de la bibliothèque. La ligne de commande et l'application en cours partagent le même fichier.
+- La bibliothèque est **réservée à l'ordinateur qui exécute PrintSearch** : les autres ordinateurs qui accèdent à un serveur à l'écoute sur le réseau ne peuvent ni la lire ni la modifier, et l'interface leur masque les boutons ★.
 
 ### Corrigé
-- Le build de l'image utilise désormais le `Cargo.lock` pour figer les versions des dépendances.
+- Un résultat de recherche **sans identifiant ni adresse** (par exemple une réponse Cults sans lien court) est ignoré : ces résultats se fondaient auparavant en une seule carte et ne pouvaient pas s'ouvrir. Les résultats de l'API Thingiverse sans `public_url` reçoivent maintenant une adresse construite à partir du numéro du modèle, et Cults se rabat sur l'adresse de la page pour l'identifiant.
+- Les commandes `like` et `collect` (terminal et console) vérifient maintenant les identifiants avant de les placer dans une adresse d'API, comme le faisait déjà l'interface web.
+
+### Modifié
+- Deux clics rapides sur ★ / 📁 sont appliqués dans l'ordre des clics ; la page bibliothèque affiche 60 cartes à la fois (*Charger plus*) pour qu'une grande bibliothèque reste rapide ; le fichier de la bibliothèque n'est pas réécrit quand une requête ne change rien, et il est lu et écrit hors des fils principaux du serveur.
+- Le bouton en ligne de Thingiverse s'appelle maintenant **＋ Collection Thingiverse**, pour le distinguer de vos collections locales. La description de la commande `collect` le précise aussi.
 
 ## [0.3.0] - 2026-11-22
 
@@ -112,6 +127,8 @@ Première version.
 - Interface en anglais et en français (anglais par défaut) et historique de recherche désactivable.
 - Packaging : métadonnées `.deb`, lanceur et icône ; compilation Windows. Publié sous licence GPL v3.
 
+[0.4.0]: https://github.com/Print-lab/PrintSearch/releases/tag/v0.4.0
+[0.3.5]: https://github.com/Print-lab/PrintSearch/releases/tag/v0.3.5
 [0.3.0]: https://github.com/Print-lab/PrintSearch/releases/tag/v0.3.0
 [0.2.0]: https://github.com/Print-lab/PrintSearch/releases/tag/v0.2.0
 [0.1.0]: https://github.com/Print-lab/PrintSearch/releases/tag/v0.1.0

@@ -1,0 +1,208 @@
+# Compiles, tests and packages PrintSearch on GitHub's own machines.
+#
+#  - at every push to main and every pull request: the tests (Linux, macOS, Windows) and the packages
+#  - when a tag such as v0.4.0 is pushed: the same, then a GitHub release with every package attached
+#    and the release notes taken from CHANGELOG.md / CHANGELOG.fr.md
+#
+# Packages:  Linux   .deb (Debian, Ubuntu…) and .tar.gz
+#            Windows .zip with printsearch.exe (cross-compiled with mingw-w64, as in the README)
+#            macOS   .tar.gz, one universal binary (Apple Silicon + Intel), signed ad hoc, macOS 11+
+#
+# Nothing to configure: no secret, no account other than GitHub's. See the README ("Releases").
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch: # also from the "Actions" tab, button "Run workflow"
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # The version of Cargo.toml, and a check that a v… tag matches it.
+  meta:
+    name: Version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: v
+        run: |
+          VERSION=$(grep -m1 '^version' Cargo.toml | sed 's/.*"\(.*\)".*/\1/')
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Cargo.toml: $VERSION"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            test "v$VERSION" = "$GITHUB_REF_NAME" || { echo "::error::the tag $GITHUB_REF_NAME does not match the version $VERSION of Cargo.toml"; exit 1; }
+          fi
+
+  test-linux:
+    name: Tests (Linux)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt # needed to build the headless_chrome dependency
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test
+
+  # Not blocking for now: the tests have never been run on Windows. Look at the result, then remove the next line.
+  test-windows:
+    name: Tests (Windows)
+    runs-on: windows-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test
+
+  linux:
+    name: Linux packages (.deb and .tar.gz)
+    needs: meta
+    # An older system on purpose: the .deb then also installs on Debian 12 and Ubuntu 22.04. GitHub retires this image in
+    # April 2027 (failing runs on a few days of March): see the README, "Releases", for what to do then.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deb
+      - name: Build the .deb (this also builds the release binary)
+        run: cargo deb
+      - name: Package
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          NAME="printsearch-$VERSION-linux-x86_64"
+          mkdir -p dist "$NAME"
+          cp target/debian/printsearch_*_amd64.deb dist/
+          cp target/release/printsearch packaging/printsearch.desktop packaging/printsearch.png \
+             LICENSE README.md README.fr.md CHANGELOG.md CHANGELOG.fr.md "$NAME/"
+          tar -czf "dist/$NAME.tar.gz" "$NAME"
+          (cd dist && sha256sum * > "SHA256SUMS-linux.txt")
+          ls -l dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: printsearch-linux
+          path: dist/*
+
+  windows:
+    name: Windows (.zip)
+    needs: meta
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-gnu
+          components: rustfmt
+      - uses: Swatinem/rust-cache@v2
+      - name: mingw-w64 (compiler and windres, which embeds the icon)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mingw-w64
+          # the "posix" flavour is the one Rust expects (threads)
+          sudo update-alternatives --set x86_64-w64-mingw32-gcc /usr/bin/x86_64-w64-mingw32-gcc-posix || true
+          sudo update-alternatives --set x86_64-w64-mingw32-g++ /usr/bin/x86_64-w64-mingw32-g++-posix || true
+      - run: cargo build --release --target x86_64-pc-windows-gnu
+      - name: Package
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          NAME="printsearch-$VERSION-windows-x86_64"
+          mkdir -p dist "$NAME"
+          cp target/x86_64-pc-windows-gnu/release/printsearch.exe LICENSE README.md README.fr.md CHANGELOG.md CHANGELOG.fr.md "$NAME/"
+          zip -r "dist/$NAME.zip" "$NAME"
+          (cd dist && sha256sum * > "SHA256SUMS-windows.txt")
+          ls -l dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: printsearch-windows
+          path: dist/*
+
+  macos:
+    name: macOS (Apple Silicon + Intel)
+    needs: meta
+    # An Apple Silicon machine (it also builds the Intel version). GitHub retires its macOS images after about two years
+    # (macos-14 went on 2 November 2026): when this one goes, use the next "macos-NN" or "macos-latest".
+    runs-on: macos-15
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "11.0" # the oldest macOS the program will accept (Big Sur)
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+          components: rustfmt
+      - uses: Swatinem/rust-cache@v2
+      - name: Tests (Apple Silicon)
+        run: cargo test --no-default-features --target aarch64-apple-darwin
+      - name: Build for Apple Silicon and Intel
+        run: |
+          cargo build --release --no-default-features --target aarch64-apple-darwin
+          cargo build --release --no-default-features --target x86_64-apple-darwin
+      - name: One universal binary, signed ad hoc
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          NAME="printsearch-$VERSION-macos-universal"
+          mkdir -p dist "$NAME"
+          lipo -create -output "$NAME/printsearch" \
+            target/aarch64-apple-darwin/release/printsearch \
+            target/x86_64-apple-darwin/release/printsearch
+          # lipo drops the signature, and Apple Silicon refuses to run an unsigned program
+          codesign --force --sign - "$NAME/printsearch"
+          lipo -info "$NAME/printsearch"
+          codesign --verify --verbose "$NAME/printsearch"
+          cp LICENSE README.md README.fr.md CHANGELOG.md CHANGELOG.fr.md "$NAME/"
+          tar -czf "dist/$NAME.tar.gz" "$NAME"
+          (cd dist && shasum -a 256 * > "SHA256SUMS-macos.txt")
+          ls -l dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: printsearch-macos-universal
+          path: dist/*
+
+  release:
+    name: GitHub release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [meta, test-linux, linux, windows, macos] # test-windows is informative only
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # to create the release
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: printsearch-*
+          merge-multiple: true
+          path: dist
+      - name: Release notes, from the changelogs
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          section() { # the part of a changelog that belongs to this version
+            awk -v v="$VERSION" 'index($0, "## [" v "]") == 1 {on = 1; next} /^## \[/ {on = 0} /^\[[^]]*\]: / {on = 0} on' "$1"
+          }
+          { echo "## English"; section CHANGELOG.md; echo; echo "## Français"; section CHANGELOG.fr.md; } > notes.md
+          grep -q '[^[:space:]]' <(section CHANGELOG.md) || echo "See CHANGELOG.md" > notes.md
+          cat notes.md
+      - uses: softprops/action-gh-release@v3
+        with:
+          name: PrintSearch ${{ needs.meta.outputs.version }}
+          body_path: notes.md
+          files: dist/*

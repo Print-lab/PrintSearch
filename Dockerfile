@@ -4,10 +4,11 @@ FROM rust:1-bookworm AS builder
 WORKDIR /src
 
 # Copy only the actual source tree; the repository may contain local screenshots or backups.
-COPY Cargo.toml Cargo.lock build.rs LICENSE README.md ./
+COPY Cargo.toml Cargo.lock build.rs LICENSE README.md README.fr.md CHANGELOG.md CHANGELOG.fr.md ./
 COPY src ./src
 COPY web ./web
 COPY packaging ./packaging
+COPY docs ./docs
 
 # headless_chrome generates CDP bindings with rustfmt during its build.
 RUN rustup component add rustfmt \
@@ -20,7 +21,7 @@ ENV DEBIAN_FRONTEND=noninteractive \
     XDG_CONFIG_HOME=/var/lib/printsearch/config \
     XDG_DATA_HOME=/var/lib/printsearch/data \
     PRINTSEARCH_BIND=0.0.0.0 \
-    PRINTSEARCH_ALLOWED_HOSTS="localhost,127.0.0.1,@lan" \
+    PRINTSEARCH_ALLOWED_HOSTS="localhost,127.0.0.1,[::1],@lan" \
     PRINTSEARCH_CHROMIUM_NO_SANDBOX=1
 
 RUN apt-get update \
