@@ -201,6 +201,11 @@
         <a class="btn btn-primary" href="https://github.com/Print-lab/PrintSearch/releases/latest" data-i18n="dl_deb_btn"></a>
       </div>
       <div class="dl">
+        <h3>🍎 macOS</h3>
+        <p data-i18n="dl_mac"></p>
+        <a class="btn btn-primary" href="https://github.com/Print-lab/PrintSearch/releases/latest" data-i18n="dl_mac_btn"></a>
+      </div>
+      <div class="dl">
         <h3>🐳 Docker</h3>
         <p data-i18n="dl_dk"></p>
         <a class="btn btn-primary" href="#docker" data-i18n="dl_dk_btn"></a>
@@ -259,6 +264,25 @@ PRINTSEARCH_ALLOWED_HOSTS=localhost,127.0.0.1,@lan,YOUR_SERVER_ADDRESS</code></p
 cd PrintSearch-android
 ./gradlew assembleDebug</code></pre>
       <p class="note" data-i18n-html="an_build_n"></p>
+    </div>
+
+    <div class="block" id="macos">
+      <h3 data-i18n="mac_t"></h3>
+      <p class="note" style="margin-top:0" data-i18n-html="mac_intro"></p>
+
+      <h4 data-i18n="mac_archive_t"></h4>
+      <pre><code># after downloading the macOS universal archive into this folder
+tar -xzf printsearch-*-macos-universal.tar.gz
+cd printsearch-*-macos-universal
+./printsearch serve --no-tray</code></pre>
+      <p class="note" data-i18n-html="mac_archive_n"></p>
+
+      <h4 data-i18n="mac_source_t"></h4>
+      <pre><code>git clone https://github.com/Print-lab/PrintSearch.git
+cd PrintSearch
+cargo build --release
+./target/release/printsearch serve --no-tray</code></pre>
+      <p class="note" data-i18n-html="mac_source_n"></p>
     </div>
 
     <div class="block">
@@ -325,6 +349,7 @@ sudo apt install ./printsearch_*_amd64.deb</code></pre>
       <details><summary data-i18n="q7"></summary><div class="ans" data-i18n-html="a7"></div></details>
       <details><summary data-i18n="q8"></summary><div class="ans" data-i18n-html="a8"></div></details>
       <details><summary data-i18n="q9"></summary><div class="ans" data-i18n-html="a9"></div></details>
+      <details><summary data-i18n="q10"></summary><div class="ans" data-i18n-html="a10"></div></details>
     </div>
   </div>
 </section>
@@ -368,6 +393,7 @@ en: {
   dl_title:"Download", dl_sub:"Pick the version that fits your system.",
   dl_win:"Installer for Windows.", dl_win_btn:"Download for Windows",
   dl_deb:".deb package for Debian and Ubuntu.", dl_deb_btn:"Download .deb",
+  dl_mac:"Universal archive for macOS 11+ (Apple Silicon and Intel); no installer.", dl_mac_btn:"Get macOS build",
   dl_dk:"Run PrintSearch in a container.", dl_dk_btn:"See commands",
   new_badge:"New",
   dl_and:"Native app for Android 8.0+, built with Kotlin and Jetpack Compose.", dl_and_btn:"Get the Android app",
@@ -383,6 +409,14 @@ en: {
   an_server_n:"Set the port-8787 server address in the app's Settings. Plain <code>http://</code> is accepted only on a local network; anything else needs <code>https://</code>. <em>Test connection</em> shows the server version and which sites have a key.",
   an_build_t:"Build the app",
   an_build_n:"Requires Android Studio, JDK 17+ and Android SDK Platform 37. API keys are stored encrypted with the Android Keystore.",
+  mac_t:"🍎 macOS",
+  mac_intro:"macOS 11 or later is supported. The latest release includes a universal archive for Apple Silicon and Intel Macs, but there is no graphical installer; PrintSearch runs from Terminal without a tray icon. A Chromium-based browser (Chrome, Chromium, Edge or Brave) is required for some sites; Safari and Firefox are not supported.",
+  mac_archive_t:"Run the release build",
+  mac_archive_n:"Download <code>printsearch-…-macos-universal.tar.gz</code> from the <a href=\"https://github.com/Print-lab/PrintSearch/releases/latest>latest release</a>, then extract and run it as above. The binary is ad-hoc signed, not notarized; if macOS blocks it, use Finder’s right-click → <em>Open</em>, or run <code>xattr -d com.apple.quarantine ./printsearch</code> in the extracted folder.",
+  mac_source_t:"Build from source",
+  mac_source_n:"Requires stable Rust and Cargo (including <code>rustfmt</code>). The built binary is at <code>target/release/printsearch</code>. Run it in Terminal; <code>serve --no-tray</code> is the macOS mode.",
+  q10:"Can I run PrintSearch on macOS?",
+  a10:"Yes. macOS 11+ is supported, with a universal Apple Silicon/Intel release archive or a build from source. There is no graphical installer or tray icon; it runs in Terminal. A Chromium-based browser (Chrome, Chromium, Edge or Brave) is needed for some sites; Safari and Firefox are not supported.",
   b1_t:"Build from source", b1_n:"Requires Rust and Cargo.",
   b2_t:"Build a .deb package",
   b3_t:"Windows installer", b3_n:"Get the latest installer from the <a href=\"https://github.com/Print-lab/PrintSearch/releases\">Releases page</a>.",
@@ -423,6 +457,7 @@ fr: {
   dl_title:"Téléchargement", dl_sub:"Choisissez la version adaptée à votre système.",
   dl_win:"Installateur pour Windows.", dl_win_btn:"Télécharger pour Windows",
   dl_deb:"Paquet .deb pour Debian et Ubuntu.", dl_deb_btn:"Télécharger le .deb",
+  dl_mac:"Archive universelle pour macOS 11+ (Apple Silicon et Intel), sans installateur.", dl_mac_btn:"Obtenir la version macOS",
   dl_dk:"Lancez PrintSearch dans un conteneur.", dl_dk_btn:"Voir les commandes",
   new_badge:"Nouveau",
   dl_and:"Application native pour Android 8.0+, en Kotlin et Jetpack Compose.", dl_and_btn:"Obtenir l'app Android",
@@ -438,6 +473,14 @@ fr: {
   an_server_n:"Indiquez l'adresse du serveur (port 8787) dans les Paramètres de l'app. Le <code>http://</code> simple n'est accepté que sur un réseau local ; sinon il faut <code>https://</code>. <em>Tester la connexion</em> affiche la version du serveur et les sites qui ont une clé.",
   an_build_t:"Compiler l'application",
   an_build_n:"Nécessite Android Studio, un JDK 17+ et le SDK Android Platform 37. Les clés d'API sont chiffrées avec l'Android Keystore.",
+  mac_t:"🍎 macOS",
+  mac_intro:"macOS 11 ou ultérieur est pris en charge. La dernière version comprend une archive universelle pour les Mac Apple Silicon et Intel, mais pas d'installateur graphique ; PrintSearch s'exécute dans le Terminal, sans icône de barre système. Un navigateur basé sur Chromium (Chrome, Chromium, Edge ou Brave) est nécessaire pour certains sites ; Safari et Firefox ne sont pas pris en charge.",
+  mac_archive_t:"Lancer la version publiée",
+  mac_archive_n:"Téléchargez <code>printsearch-…-macos-universal.tar.gz</code> depuis la <a href=\"https://github.com/Print-lab/PrintSearch/releases/latest>dernière version</a>, puis extrayez et lancez-la comme ci-dessus. Le binaire est signé ad hoc, mais pas notarié ; si macOS le bloque, faites un clic droit dans le Finder puis <em>Ouvrir</em>, ou lancez <code>xattr -d com.apple.quarantine ./printsearch</code> dans le dossier extrait.",
+  mac_source_t:"Compiler depuis les sources",
+  mac_source_n:"Nécessite Rust stable et Cargo (avec <code>rustfmt</code>). Le binaire compilé se trouve dans <code>target/release/printsearch</code>. Lancez-le dans le Terminal ; <code>serve --no-tray</code> est le mode macOS.",
+  q10:"Puis-je utiliser PrintSearch sur macOS ?",
+  a10:"Oui. macOS 11+ est pris en charge, avec une archive universelle Apple Silicon/Intel ou une compilation depuis les sources. Il n'y a ni installateur graphique ni icône de barre système ; l'application s'exécute dans le Terminal. Un navigateur basé sur Chromium (Chrome, Chromium, Edge ou Brave) est nécessaire pour certains sites ; Safari et Firefox ne sont pas pris en charge.",
   b1_t:"Compiler depuis les sources", b1_n:"Nécessite Rust et Cargo.",
   b2_t:"Créer un paquet .deb",
   b3_t:"Installateur Windows", b3_n:"Récupérez le dernier installateur sur la <a href=\"https://github.com/Print-lab/PrintSearch/releases\">page Releases</a>.",
@@ -478,6 +521,7 @@ de: {
   dl_title:"Download", dl_sub:"Wähle die passende Version für dein System.",
   dl_win:"Installer für Windows.", dl_win_btn:"Für Windows herunterladen",
   dl_deb:".deb-Paket für Debian und Ubuntu.", dl_deb_btn:".deb herunterladen",
+  dl_mac:"Universelles Archiv für macOS 11+ (Apple Silicon und Intel), kein Installer.", dl_mac_btn:"macOS-Version laden",
   dl_dk:"PrintSearch in einem Container ausführen.", dl_dk_btn:"Befehle ansehen",
   new_badge:"Neu",
   dl_and:"Native App für Android 8.0+, mit Kotlin und Jetpack Compose.", dl_and_btn:"Android-App holen",
@@ -493,6 +537,14 @@ de: {
   an_server_n:"Tragen Sie die Serveradresse (Port 8787) in den Einstellungen der App ein. Einfaches <code>http://</code> wird nur im lokalen Netzwerk akzeptiert; sonst ist <code>https://</code> nötig. <em>Verbindung testen</em> zeigt die Serverversion und welche Seiten dort einen Schlüssel haben.",
   an_build_t:"App bauen",
   an_build_n:"Benötigt Android Studio, JDK 17+ und das Android SDK Platform 37. API-Schlüssel werden mit dem Android Keystore verschlüsselt.",
+  mac_t:"🍎 macOS",
+  mac_intro:"macOS 11 oder neuer wird unterstützt. Die aktuelle Version enthält ein universelles Archiv für Apple-Silicon- und Intel-Macs, aber keinen grafischen Installer; PrintSearch läuft im Terminal und hat kein Tray-Symbol. Für manche Seiten ist ein Chromium-basierter Browser (Chrome, Chromium, Edge oder Brave) erforderlich; Safari und Firefox werden nicht unterstützt.",
+  mac_archive_t:"Release-Version starten",
+  mac_archive_n:"Lade <code>printsearch-…-macos-universal.tar.gz</code> aus dem <a href=\"https://github.com/Print-lab/PrintSearch/releases/latest>neuesten Release</a> herunter, entpacke es und starte es wie oben. Die Binärdatei ist ad-hoc signiert, aber nicht notarisiert; falls macOS sie blockiert, im Finder rechtsklicken und <em>Öffnen</em> wählen oder im entpackten Ordner <code>xattr -d com.apple.quarantine ./printsearch</code> ausführen.",
+  mac_source_t:"Aus dem Quellcode bauen",
+  mac_source_n:"Benötigt stabiles Rust und Cargo (einschließlich <code>rustfmt</code>). Die erstellte Binärdatei liegt unter <code>target/release/printsearch</code>. Starte sie im Terminal; <code>serve --no-tray</code> ist der macOS-Modus.",
+  q10:"Kann ich PrintSearch unter macOS verwenden?",
+  a10:"Ja. macOS 11+ wird unterstützt; verfügbar ist ein universelles Archiv für Apple Silicon/Intel oder ein Build aus dem Quellcode. Es gibt keinen grafischen Installer und kein Tray-Symbol; PrintSearch läuft im Terminal. Für manche Seiten wird ein Chromium-basierter Browser (Chrome, Chromium, Edge oder Brave) benötigt; Safari und Firefox werden nicht unterstützt.",
   b1_t:"Aus dem Quellcode kompilieren", b1_n:"Benötigt Rust und Cargo.",
   b2_t:".deb-Paket erstellen",
   b3_t:"Windows-Installer", b3_n:"Den neuesten Installer findest du auf der <a href=\"https://github.com/Print-lab/PrintSearch/releases\">Releases-Seite</a>.",
@@ -564,5 +616,6 @@ document.querySelectorAll(".lang button").forEach(b=>{
 initLogo();
 setLang(detect());
 </script>
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"8607d2a720d14b038279025b2b5a82e5","spa":2}' crossorigin="anonymous"></script>
 </body>
 </html>
