@@ -43,16 +43,20 @@ impl Identity {
 pub enum Access {
     /// The page, icons, version, sign-in and sign-out: anyone who can reach the server
     Open,
-    /// Like `Open`, but from this computer only (quit, creating the first account, OAuth return)
+    /// Like `Open`, but from this computer only (quit, marking setup complete, OAuth return)
     LocalOpen,
+    /// First administrator creation: host-local, or one-time from a private LAN peer when no admin exists
+    BootstrapAdmin,
     /// Searching: signed-in people, and guests when allowed
     Search,
     /// Own library, history, likes, connections, password: signed-in people
     Personal,
     /// Like `Personal`, from this computer only (the OAuth login with Thingiverse returns to localhost)
     PersonalLocal,
-    /// Administrators, from this computer
+    /// Administrators, from this computer only
     Admin,
+    /// Administrators, from this computer or an allowed LAN peer
+    AdminNetwork,
 }
 
 /// Anything not listed is administration: a new route is closed until it is classified.
@@ -61,9 +65,8 @@ pub fn classify(_method: &Method, path: &str) -> Access {
         "/" | "/api/status" | "/api/update" | "/api/admin/session" | "/api/admin/login"
         | "/api/admin/logout" | "/api/lang" => Access::Open,
         p if p.starts_with("/icons/") => Access::Open,
-        "/api/quit" | "/api/admin/create" | "/api/admin/setup-done" | "/callback" => {
-            Access::LocalOpen
-        }
+        "/api/quit" | "/api/admin/setup-done" | "/callback" => Access::LocalOpen,
+        "/api/admin/create" => Access::BootstrapAdmin,
         "/api/search" => Access::Search,
         "/api/library"
         | "/api/library/export"
@@ -76,6 +79,7 @@ pub fn classify(_method: &Method, path: &str) -> Access {
         | "/api/admin/password"
         | "/api/settings/export" => Access::Personal,
         "/auth/thingiverse" => Access::PersonalLocal,
+        "/api/accounts" | "/api/accounts/delete" | "/api/accounts/role" | "/api/accounts/password" => Access::AdminNetwork,
         _ => Access::Admin,
     }
 }
@@ -88,6 +92,8 @@ pub enum Denied {
     AdminRequired,
     /// Only from the computer running PrintSearch (403)
     LocalOnly,
+    /// Not a private/local network peer allowed to bootstrap the first administrator (403)
+    LanOnly,
 }
 
 /// `accounts`: at least one account exists. `guest_search`: guests of the network may search.
@@ -98,6 +104,18 @@ pub fn decide(
     accounts: bool,
     guest_search: bool,
 ) -> Result<(), Denied> {
+    decide_with_network(access, who, local, accounts, guest_search, false, false)
+}
+
+pub fn decide_with_network(
+    access: Access,
+    who: &Identity,
+    local: bool,
+    accounts: bool,
+    guest_search: bool,
+    lan_peer: bool,
+    admin_exists: bool,
+) -> Result<(), Denied> {
     let needs_local = matches!(
         access,
         Access::LocalOpen | Access::PersonalLocal | Access::Admin
@@ -105,8 +123,15 @@ pub fn decide(
     if needs_local && !local {
         return Err(Denied::LocalOnly);
     }
+    if access == Access::BootstrapAdmin && !local && admin_exists {
+        return Err(Denied::LocalOnly);
+    }
     match access {
         Access::Open | Access::LocalOpen => Ok(()),
+        Access::BootstrapAdmin if !admin_exists && local => Ok(()),
+        Access::BootstrapAdmin if !accounts && !admin_exists && lan_peer => Ok(()),
+        Access::BootstrapAdmin if !admin_exists => Err(Denied::LanOnly),
+        Access::BootstrapAdmin => Err(Denied::AdminRequired),
         Access::Search => match who {
             Identity::Guest if !local && !guest_search => Err(Denied::LoginRequired),
             _ => Ok(()),
@@ -116,13 +141,17 @@ pub fn decide(
             Identity::Guest => Err(Denied::LocalOnly), // a computer of the network, and nobody can sign in: nothing personal to reach
             _ => Ok(()),
         },
-        Access::Admin => match who {
+        Access::Admin | Access::AdminNetwork => match who {
             Identity::Guest if accounts => Err(Denied::LoginRequired),
             Identity::Guest => Err(Denied::LocalOnly),
             Identity::Account {
                 role: Role::User, ..
             } => Err(Denied::AdminRequired),
-            _ => Ok(()),
+            Identity::Account { role: Role::Admin, .. } if access == Access::AdminNetwork => Ok(()),
+            Identity::Account { role: Role::Admin, .. } if local => Ok(()),
+            Identity::Account { role: Role::Admin, .. } => Err(Denied::LocalOnly),
+            Identity::Owner if local => Ok(()),
+            Identity::Owner => Err(Denied::LocalOnly),
         },
     }
 }
@@ -159,7 +188,7 @@ mod tests {
             (&p, "/api/admin/login", Open),
             (&p, "/api/admin/logout", Open),
             (&p, "/api/quit", LocalOpen),
-            (&p, "/api/admin/create", LocalOpen),
+            (&p, "/api/admin/create", BootstrapAdmin),
             (&p, "/api/admin/setup-done", LocalOpen),
             (&g, "/callback", LocalOpen),
             (&g, "/api/search", Search),
@@ -180,11 +209,11 @@ mod tests {
             (&p, "/api/command", Admin),
             (&g, "/api/logs", Admin),
             (&g, "/api/logs/export", Admin),
-            (&g, "/api/accounts", Admin),
-            (&p, "/api/accounts", Admin),
-            (&p, "/api/accounts/delete", Admin),
-            (&p, "/api/accounts/role", Admin),
-            (&p, "/api/accounts/password", Admin),
+            (&g, "/api/accounts", AdminNetwork),
+            (&p, "/api/accounts", AdminNetwork),
+            (&p, "/api/accounts/delete", AdminNetwork),
+            (&p, "/api/accounts/role", AdminNetwork),
+            (&p, "/api/accounts/password", AdminNetwork),
             (&g, "/api/network", Admin),
             (&p, "/api/network", Admin),
             (&g, "/api/unknown-new-route", Admin),
@@ -204,6 +233,7 @@ mod tests {
             Access::Personal,
             Access::PersonalLocal,
             Access::Admin,
+            Access::AdminNetwork,
         ] {
             assert_eq!(
                 decide(a, &Identity::Owner, true, false, false),
@@ -280,6 +310,29 @@ mod tests {
     }
 
     #[test]
+    fn first_admin_creation_is_allowed_from_the_lan_only_once() {
+        let guest = Identity::Guest;
+        assert_eq!(
+            decide_with_network(Access::BootstrapAdmin, &guest, false, false, false, true, false),
+            Ok(())
+        );
+        assert_eq!(
+            decide_with_network(Access::BootstrapAdmin, &guest, false, false, false, false, false),
+            Err(Denied::LanOnly)
+        );
+        assert_eq!(
+            decide_with_network(Access::BootstrapAdmin, &guest, false, true, false, true, true),
+            Err(Denied::LocalOnly),
+            "the bootstrap route is closed after an administrator exists"
+        );
+        assert_eq!(
+            decide_with_network(Access::BootstrapAdmin, &admin(), false, true, false, true, true),
+            Err(Denied::LocalOnly),
+            "the bootstrap exception never grants remote admin account management"
+        );
+    }
+
+    #[test]
     fn normal_accounts_and_administrators() {
         for local in [true, false] {
             for a in [Access::Open, Access::Search, Access::Personal] {
@@ -304,7 +357,12 @@ mod tests {
         assert_eq!(
             decide(Access::Admin, &admin(), false, true, false),
             Err(Denied::LocalOnly),
-            "administration never travels over the network"
+            "application administration never travels over the network"
+        );
+        assert_eq!(decide(Access::AdminNetwork, &admin(), false, true, false), Ok(()));
+        assert_eq!(
+            decide(Access::AdminNetwork, &user(), false, true, false),
+            Err(Denied::AdminRequired)
         );
         assert_eq!(
             decide(Access::PersonalLocal, &user(), false, true, false),

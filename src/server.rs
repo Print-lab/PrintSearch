@@ -50,11 +50,11 @@ fn cookie_token(h: &HeaderMap) -> Option<String> {
 /// and, when they carry an origin, coming from one of our host names are accepted. Then the request is tied to an
 /// account (the session cookie) and checked against the access level of its route (see access.rs).
 async fn authorize(State(cfg): State<Shared>, ConnectInfo(peer): ConnectInfo<SocketAddr>, mut req: Request, next: Next) -> Response {
-    let (accounts, guest_search, hosts, account) = {
+    let (accounts, admins, guest_search, hosts, account) = {
         let c = cfg.lock().await;
         let token = cookie_token(req.headers());
         let account = admin::session_user(token.as_deref()).and_then(|u| c.account(&u).map(|a| (a.username.clone(), a.role)));
-        (!c.accounts.is_empty(), c.network.guest_search, net::allowed_hosts(&c.network.extra_hosts), account)
+        (!c.accounts.is_empty(), c.admin_count(), c.network.guest_search, net::allowed_hosts(&c.network.extra_hosts), account)
     };
     let open_network = !net::is_loopback_only();
     let host_ok = req.headers().get(header::HOST).and_then(|h| h.to_str().ok()).is_some_and(|h| net::host_ok(h, &hosts, net::PORT, open_network));
@@ -66,6 +66,8 @@ async fn authorize(State(cfg): State<Shared>, ConnectInfo(peer): ConnectInfo<Soc
         return (StatusCode::FORBIDDEN, "forbidden").into_response();
     }
     let local = net::is_local_peer(peer.ip(), net::specific_bind_ip(), &net::trusted_local_peers());
+    // Account creation is enabled only on private/local client addresses and only before the first admin.
+    let lan_peer = net::is_lan_host(&peer.ip().to_string());
     let identity = match account {
         Some((username, role)) => Identity::Account { username, role },
         None if !accounts && local => Identity::Owner,
@@ -74,10 +76,16 @@ async fn authorize(State(cfg): State<Shared>, ConnectInfo(peer): ConnectInfo<Soc
     // Without any account, a network opened with PRINTSEARCH_BIND keeps its former behaviour: other computers may search.
     let guest_search = guest_search || (!accounts && net::bind_from_env() && open_network);
     let access = access::classify(req.method(), req.uri().path());
-    if let Err(d) = access::decide(access, &identity, local, accounts, guest_search) {
+    let decision = if access == access::Access::BootstrapAdmin {
+        access::decide_with_network(access, &identity, local, accounts, guest_search, lan_peer, admins > 0)
+    } else {
+        access::decide(access, &identity, local, accounts, guest_search)
+    };
+    if let Err(d) = decision {
         return match d {
             Denied::LoginRequired => (StatusCode::UNAUTHORIZED, "login required").into_response(),
             Denied::AdminRequired => (StatusCode::FORBIDDEN, "administrator rights required").into_response(),
+            Denied::LanOnly => (StatusCode::FORBIDDEN, "first administrator can only be created from this computer or the local network").into_response(),
             Denied::LocalOnly => {
                 log_warn!("refused {} {} from {}: only available from the computer running PrintSearch", req.method(), req.uri().path(), peer.ip());
                 (StatusCode::FORBIDDEN, "this action is only available from the computer running PrintSearch").into_response()
@@ -480,6 +488,7 @@ async fn admin_session(State(cfg): State<Shared>, Extension(who): Extension<Who>
         "role": role,
         "owner": who.identity == Identity::Owner,
         "local": who.local,
+        "lan": net::is_lan_host(&who.ip.to_string()),
         "guest_ok": guest_ok,
     }))
 }

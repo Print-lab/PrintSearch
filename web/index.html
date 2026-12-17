@@ -323,7 +323,7 @@ body.locked #settings,body.locked #advanced,body.locked #consoleView{visibility:
       <div class="srow"><label class="site-opt"><input type="checkbox" id="expLib"> <span data-i18n="exportLibrary"></span></label></div>
       <div class="srow"><button type="button" class="primary" id="expBtn" data-i18n="exportBtn"></button></div>
     </div>
-    <div class="scard" id="accountsCard" data-need="admin">
+    <div class="scard" id="accountsCard" data-need="admin-network">
       <div class="shead"><strong data-i18n="accTitle"></strong></div>
       <p class="hint" data-i18n="accHint"></p>
       <div id="accList"></div>
@@ -557,6 +557,12 @@ const I18N = {
     netApplying:"Applying…",
     wzWelcomeTitle:"Welcome to PrintSearch",
     wzWelcomeText:"One search for Thingiverse, Printables, MakerWorld, Thangs, Cults and MyMiniFactory. This short guide takes a minute: it sets up your administrator account and shows where things are.",
+    wzNetworkWarning:"You are creating the first administrator from this local network. The connection is not encrypted (HTTP). Do this only on a trusted home network, never public Wi-Fi.",
+    wzSignInTitle:"Sign in to continue",
+    wzSignInText:"An administrator account already exists. Sign in with the account given to you by the administrator to continue the guide.",
+    wzSignInButton:"Sign in",
+    wzAdminOnHostTitle:"Administrator setup needed",
+    wzAdminOnHostText:"Accounts exist, but there is no administrator yet. Ask someone at the PrintSearch host to create the administrator account.",
     wzLang:"Language",
     wzNext:"Next",
     wzBack:"Back",
@@ -785,6 +791,12 @@ const I18N = {
     netApplying:"Application…",
     wzWelcomeTitle:"Bienvenue dans PrintSearch",
     wzWelcomeText:"Une seule recherche pour Thingiverse, Printables, MakerWorld, Thangs, Cults et MyMiniFactory. Ce petit guide prend une minute : il crée votre compte administrateur et montre où se trouvent les choses.",
+    wzNetworkWarning:"Vous créez le premier compte administrateur depuis le réseau local. La connexion HTTP n'est pas chiffrée. Faites-le uniquement sur un réseau de confiance, jamais sur un Wi-Fi public.",
+    wzSignInTitle:"Connectez-vous pour continuer",
+    wzSignInText:"Un compte administrateur existe déjà. Connectez-vous avec le compte qui vous a été donné par l'administrateur pour poursuivre le guide.",
+    wzSignInButton:"Se connecter",
+    wzAdminOnHostTitle:"Configuration administrateur requise",
+    wzAdminOnHostText:"Des comptes existent, mais aucun administrateur n'est configuré. Demandez à une personne sur la machine PrintSearch de créer le compte administrateur.",
     wzLang:"Langue",
     wzNext:"Suivant",
     wzBack:"Retour",
@@ -1015,6 +1027,12 @@ const I18N = {
     netApplying:"Wird angewendet…",
     wzWelcomeTitle:"Willkommen bei PrintSearch",
     wzWelcomeText:"Eine Suche für Thingiverse, Printables, MakerWorld, Thangs, Cults und MyMiniFactory. Diese kurze Einführung dauert eine Minute: Sie richtet dein Administratorkonto ein und zeigt, wo alles ist.",
+    wzNetworkWarning:"Du erstellst das erste Administratorkonto über das lokale Netzwerk. Die HTTP-Verbindung ist unverschlüsselt. Nur in einem vertrauenswürdigen Heimnetz verwenden, niemals in öffentlichem WLAN.",
+    wzSignInTitle:"Zum Fortfahren anmelden",
+    wzSignInText:"Es gibt bereits ein Administratorkonto. Melde dich mit dem Konto an, das dir der Administrator gegeben hat, um die Einführung fortzusetzen.",
+    wzSignInButton:"Anmelden",
+    wzAdminOnHostTitle:"Administrator-Einrichtung erforderlich",
+    wzAdminOnHostText:"Es gibt Konten, aber noch keinen Administrator. Bitte jemanden am PrintSearch-Host, das Administratorkonto zu erstellen.",
     wzLang:"Sprache",
     wzNext:"Weiter",
     wzBack:"Zurück",
@@ -1575,6 +1593,7 @@ async function afterSession(){
 // Parts of the settings page that only some people see
 function roleOk(need){
   if(need === 'admin') return adminHere();
+  if(need === 'admin-network') return isAdmin();
   if(need === 'person') return signedIn();
   return true;
 }
@@ -1590,6 +1609,9 @@ $('#userBtn').addEventListener('click', () => { if(sess && sess.user) location.h
 
 // Sign-in window: at the start when accounts exist, for the settings, and whenever the server says "login required"
 function openLoginGate(){
+  if(sess && sess.accounts === 0 && sess.admins === 0 && !sess.local){
+    wz.step = 1; renderWizard(); $('#wizard').hidden = false; return;
+  }
   const locked = document.body.classList.contains('locked'), cancel = $('#gateCancel');
   cancel.textContent = tr(locked ? 'admCancel' : 'gateGuest');
   cancel.hidden = !(locked || (sess && sess.guest_ok));
@@ -1600,6 +1622,7 @@ async function submitGate(){
   try{
     await post('/api/admin/login', {username: $('#gateUser').value, password: $('#gatePw').value});
     await loadSession(); closeLoginGate(); await afterSession(); applyView();
+    if(!$('#wizard').hidden){ wz.step = 2; renderWizard(); }
   }catch(e){ $('#gateErr').textContent = e.message; $('#gatePw').select(); }
 }
 function cancelGate(){ closeLoginGate(); if(document.body.classList.contains('locked')) location.hash = ''; }
@@ -1732,10 +1755,12 @@ $('#expBtn').addEventListener('click', async () => {
 
 // First-start guide
 const wz = {step: 0, user: '', pw: '', pw2: '', err: '', busy: false};
+const GUIDE_SEEN_KEY = 'guideSeen';
 const WZ_LAST = 3;
 function openWizard(step = 0){ Object.assign(wz, {step, err: '', busy: false}); renderWizard(); $('#wizard').hidden = false; }
 async function finishWizard(){
   try{ await post('/api/admin/setup-done', {}); if(sess) sess.setup_done = true; }catch(e){}
+  store.set(GUIDE_SEEN_KEY, true);
   $('#wizard').hidden = true; applyRoles(); if(location.hash === '') $('#q').focus();
 }
 function wzInput(id, key, type, prop, ac){
@@ -1765,12 +1790,20 @@ function renderWizard(){
     const sel = el('select',{id:'wzLang'}, ...[['en','English'],['fr','Français'],['de','Deutsch']].map(([v, n]) => el('option',{value:v}, n)));
     sel.value = lang; sel.addEventListener('change', () => setLang(sel.value));
     kids = [title('wzWelcomeTitle'), el('p',{}, tr('wzWelcomeText')),
+      ...((sess && !sess.local && sess.admins === 0 && sess.lan) ? [el('p',{class:'werr'}, tr('wzNetworkWarning'))] : []),
       el('div',{class:'wfield'}, el('label',{for:'wzLang'}, tr('wzLang')), sel),
       nav(skip(tr('wzSkipGuide'), finishWizard), btn(tr('wzNext'), go(1), true))];
   }else if(wz.step === 1){
     if(sess && sess.user){
       kids = [title('wzAdminTitle'), el('div',{class:'wsum'}, '✓ ' + tr('wzAdminDone', {user: sess.user})),
         nav(btn(tr('wzBack'), go(-1)), btn(tr('wzNext'), go(1), true))];
+    }else if(sess && sess.accounts > 0){
+      kids = [title('wzSignInTitle'), el('p',{}, tr('wzSignInText')),
+        el('p',{class:'werr',role:'alert'}, wz.err),
+        nav(btn(tr('wzBack'), go(-1)), btn(tr('wzSignInButton'), () => { $('#wizard').hidden = true; openLoginGate(); }, true))];
+    }else if(sess && !sess.local){
+      kids = [title('wzAdminOnHostTitle'), el('p',{}, tr('wzAdminOnHostText')),
+        nav(btn(tr('wzBack'), go(-1)), skip(tr('wzSkipStep'), go(1)))];
     }else{
       const show = el('input',{type:'checkbox',id:'wzShow'});
       show.addEventListener('change', () => document.querySelectorAll('#wzPw,#wzPw2').forEach(i => { i.type = show.checked ? 'text' : 'password'; }));
@@ -1790,7 +1823,7 @@ function renderWizard(){
   $('#wzBody').replaceChildren(...kids);
   if(wz.step === 1){ const f = $('#wzUser') || null; if(f && !wz.user) f.focus(); }
 }
-$('#guideBtn').addEventListener('click', () => { location.hash = ''; openWizard(0); });
+$('#guideBtn').addEventListener('click', () => { store.set(GUIDE_SEEN_KEY, false); location.hash = ''; openWizard(0); });
 
 function card(m, i, inCollection){
   const stats = [m.likes!=null?`♥ ${m.likes}`:null, m.downloads!=null?`⬇ ${m.downloads}`:null].filter(Boolean).join('  ');
@@ -2012,7 +2045,7 @@ applyView();
 loadSession().then(async () => {
   await afterSession();
   applyView();
-  if(sess && sess.local && sess.accounts === 0 && !sess.setup_done) openWizard();
+  if(sess && sess.accounts === 0 && sess.admins === 0 && !sess.setup_done && !store.get(GUIDE_SEEN_KEY, false)) openWizard();
   else if(needsSignIn()) openLoginGate();
 });
 renderHist();
