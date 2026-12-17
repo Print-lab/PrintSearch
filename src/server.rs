@@ -40,6 +40,7 @@ struct Who {
     /// The request comes from the computer running PrintSearch
     local: bool,
     ip: IpAddr,
+    bootstrap_admin: bool,
 }
 
 fn cookie_token(h: &HeaderMap) -> Option<String> {
@@ -81,6 +82,7 @@ async fn authorize(State(cfg): State<Shared>, ConnectInfo(peer): ConnectInfo<Soc
     } else {
         access::decide(access, &identity, local, accounts, guest_search)
     };
+    let bootstrap_admin = access == access::Access::BootstrapAdmin && !local && !admins == 0 && lan_peer;
     if let Err(d) = decision {
         return match d {
             Denied::LoginRequired => (StatusCode::UNAUTHORIZED, "login required").into_response(),
@@ -92,7 +94,7 @@ async fn authorize(State(cfg): State<Shared>, ConnectInfo(peer): ConnectInfo<Soc
             }
         };
     }
-    req.extensions_mut().insert(Who { identity, local, ip: peer.ip() });
+    req.extensions_mut().insert(Who { identity, local, ip: peer.ip(), bootstrap_admin });
     next.run(req).await
 }
 
@@ -497,15 +499,21 @@ async fn admin_session(State(cfg): State<Shared>, Extension(who): Extension<Who>
 struct Credentials {
     username: String,
     password: String,
+    #[serde(default)]
+    bootstrap_confirmed: bool,
 }
 
 /// Creates the administrator account (only when there is none) and signs in.
 /// Creates an administrator account (only when there is none) and signs in. The first account of the computer takes over
 /// what its owner had before accounts existed: library, likes, history, connections to the sites.
-async fn admin_create(State(cfg): State<Shared>, Json(b): Json<Credentials>) -> Result<Response, (StatusCode, String)> {
+async fn admin_create(State(cfg): State<Shared>, Extension(who): Extension<Who>, Json(b): Json<Credentials>) -> Result<Response, (StatusCode, String)> {
     let busy = || (StatusCode::CONFLICT, "an administrator account already exists".to_string());
     if cfg.lock().await.admin_count() > 0 {
         return Err(busy());
+    }
+    // Require an explicit setup-guide intent for the one-time bootstrap over plain HTTP.
+    if !who.local && (!who.bootstrap_admin || !b.bootstrap_confirmed) {
+        return Err((StatusCode::FORBIDDEN, "confirm first administrator setup in the welcome guide".into()));
     }
     let username = b.username.trim().to_string();
     let account = off_thread(move || admin::new_account(&username, &b.password, Role::Admin)).await?.map_err(|m| (StatusCode::BAD_REQUEST, m))?;

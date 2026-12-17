@@ -129,7 +129,7 @@ pub fn decide_with_network(
     match access {
         Access::Open | Access::LocalOpen => Ok(()),
         Access::BootstrapAdmin if !admin_exists && local => Ok(()),
-        Access::BootstrapAdmin if !accounts && !admin_exists && lan_peer => Ok(()),
+        Access::BootstrapAdmin if !admin_exists && lan_peer => Ok(()),
         Access::BootstrapAdmin if !admin_exists => Err(Denied::LanOnly),
         Access::BootstrapAdmin => Err(Denied::AdminRequired),
         Access::Search => match who {
@@ -315,6 +315,11 @@ mod tests {
         assert_eq!(
             decide_with_network(Access::BootstrapAdmin, &guest, false, false, false, true, false),
             Ok(())
+        );
+        assert_eq!(
+            decide_with_network(Access::BootstrapAdmin, &guest, false, true, false, true, false),
+            Ok(()),
+            "the first administrator can bootstrap even when normal user accounts already exist"
         );
         assert_eq!(
             decide_with_network(Access::BootstrapAdmin, &guest, false, false, false, false, false),
