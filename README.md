@@ -76,7 +76,7 @@ The icon is embedded with `windres` (included in `mingw-w64`); if it is missing,
 
 ### Packages built on GitHub (releases)
 
-The repository has a **GitHub Actions** workflow, `.github/workflows/build.yml`, so that you do not need three computers to publish a version. At every push to `main` and every pull request it runs the tests on Linux, macOS and Windows (the Windows tests do not block the rest yet) and builds the packages; they can be downloaded from the run's page in the **Actions** tab. When you push a tag, it also creates the **GitHub release**:
+The repository has a **GitHub Actions** workflow, `.github/workflows/build.yml`, so that you do not need three computers to publish a version. At every push to `main` and every pull request it runs the tests on Linux, macOS and Windows and builds the packages; they can be downloaded from the run's page in the **Actions** tab. When you push a tag, it also creates the **GitHub release**:
 
 ```bash
 git tag v0.4.0 && git push origin v0.4.0     # the tag must match the version in Cargo.toml
