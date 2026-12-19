@@ -76,7 +76,7 @@ L'icône est intégrée avec `windres` (fourni par `mingw-w64`) ; s'il manque, l
 
 ### Paquets compilés sur GitHub (releases)
 
-Le dépôt contient un workflow **GitHub Actions**, `.github/workflows/build.yml`, pour publier une version sans avoir trois ordinateurs. À chaque push sur `main` et à chaque pull request, il lance les tests sous Linux, macOS et Windows (les tests Windows ne bloquent pas encore le reste) et construit les paquets ; on les télécharge depuis la page de l'exécution, onglet **Actions**. Quand vous poussez une étiquette, il crée aussi la **release GitHub** :
+Le dépôt contient un workflow **GitHub Actions**, `.github/workflows/build.yml`, pour publier une version sans avoir trois ordinateurs. À chaque push sur `main` et à chaque pull request, il lance les tests sous Linux, macOS et Windows et construit les paquets ; on les télécharge depuis la page de l'exécution, onglet **Actions**. Quand vous poussez une étiquette, il crée aussi la **release GitHub** :
 
 ```bash
 git tag v0.4.0 && git push origin v0.4.0     # l'étiquette doit correspondre à la version de Cargo.toml
