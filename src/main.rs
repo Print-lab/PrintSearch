@@ -8,6 +8,7 @@ mod browser;
 mod commands;
 mod config;
 mod export;
+mod import;
 mod library;
 mod profile;
 mod log;

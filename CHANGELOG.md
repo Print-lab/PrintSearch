@@ -5,6 +5,13 @@
 All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.5.0] - 2026-12-22
+
+### Added
+- **Laser mode.** A *3D printing / Laser* switch next to the search bar (remembered by the browser) searches **laser cutting and engraving files** instead of 3D models, on the MakerWorld *Laser & Cut Models* section, on **Atomm** and on **Cults**. MakerWorld and Atomm are read with the background browser and need no account; Cults uses the same API key as the 3D mode, with the words "laser cut" added to the search because its API has no documented laser filter (a few 3D models can slip in). Likes and online collections are not available in this mode; ★ favorites and local collections work. Command line: `printsearch search "coaster" --laser`.
+- **Atomm** site and icon, and a `PRINTSEARCH_ATOMM_SEARCH_URL` environment variable to set the Atomm search address (`{q}` = the search words) (the default is `https://www.atomm.com/search-result?q=<words>&type=all`), in case Atomm changes its search page.
+- **Import of the settings.** *Settings → Import settings* (and `printsearch settings import <file> [--dry-run] [--no-tokens] [--no-library] [--user NAME]`) restores a file written by the export: the file is checked and previewed first, then, after confirmation, its connection tokens replace those of the same sites, its favorites and collections are **added** to yours (nothing is deleted or reordered; a collection of the same name is completed) and its interface settings are applied. The file is treated as untrusted: tokens and models are validated, unusable entries are skipped and counted, and a file from a newer format is refused with a clear message. Network access, accounts and the search browser are never imported.
+
 ## [0.4.0] - 2026-12-16
 
 ### Added
@@ -126,6 +133,7 @@ Initial release.
 - English and French interface (English by default) and a search history that can be turned off.
 - Packaging: `.deb` metadata, launcher and icon; Windows build. Released under the GPL v3.
 
+[0.5.0]: https://github.com/Print-lab/PrintSearch/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Print-lab/PrintSearch/releases/tag/v0.4.0
 [0.3.5]: https://github.com/Print-lab/PrintSearch/releases/tag/v0.3.5
 [0.3.0]: https://github.com/Print-lab/PrintSearch/releases/tag/v0.3.0

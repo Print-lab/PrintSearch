@@ -53,7 +53,7 @@ pub fn classify(_method: &Method, path: &str) -> Access {
         "/api/quit" | "/api/admin/create" | "/api/admin/setup-done" | "/callback" => Access::LocalOpen,
         "/api/search" => Access::Search,
         "/api/library" | "/api/library/export" | "/api/like" | "/api/collect" | "/api/login" | "/api/logout" | "/api/profile" | "/api/history" | "/api/admin/password"
-        | "/api/settings/export" => Access::Personal,
+        | "/api/settings/export" | "/api/settings/import" => Access::Personal,
         "/auth/thingiverse" => Access::PersonalLocal,
         _ => Access::Admin,
     }
@@ -118,7 +118,7 @@ mod tests {
             (&g, "/api/search", Search),
             (&g, "/api/library", Personal), (&p, "/api/library", Personal), (&g, "/api/library/export", Personal), (&p, "/api/like", Personal), (&p, "/api/collect", Personal),
             (&p, "/api/login", Personal), (&p, "/api/logout", Personal), (&g, "/api/profile", Personal), (&p, "/api/history", Personal),
-            (&p, "/api/admin/password", Personal), (&p, "/api/settings/export", Personal),
+            (&p, "/api/admin/password", Personal), (&p, "/api/settings/export", Personal), (&p, "/api/settings/import", Personal),
             (&g, "/auth/thingiverse", PersonalLocal),
             (&g, "/api/browser", Admin), (&p, "/api/browser", Admin), (&p, "/api/command", Admin), (&g, "/api/logs", Admin), (&g, "/api/logs/export", Admin),
             (&g, "/api/accounts", Admin), (&p, "/api/accounts", Admin), (&p, "/api/accounts/delete", Admin), (&p, "/api/accounts/role", Admin),

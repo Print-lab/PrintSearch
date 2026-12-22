@@ -5,6 +5,13 @@
 Les changements notables du projet sont consignés ici.
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le projet utilise le [versionnage sémantique](https://semver.org/lang/fr/).
 
+## [0.5.0] - 2026-12-22
+
+### Ajouté
+- **Mode laser.** Un interrupteur *Impression 3D / Laser* à côté de la barre de recherche (mémorisé par le navigateur) recherche des **fichiers de découpe et de gravure laser** au lieu de modèles 3D, dans la section *Laser & Cut Models* de MakerWorld, sur **Atomm** et sur **Cults**. MakerWorld et Atomm sont lus avec le navigateur d'arrière-plan et ne demandent aucun compte ; Cults utilise la même clé d'API que le mode 3D, avec les mots « laser cut » ajoutés à la recherche puisque son API n'a pas de filtre laser documenté (quelques modèles 3D peuvent s'y glisser). Like et collections en ligne ne sont pas disponibles dans ce mode ; les favoris ★ et les collections locales fonctionnent. Ligne de commande : `printsearch search "dessous de verre" --laser`.
+- Site et icône **Atomm**, et une variable d'environnement `PRINTSEARCH_ATOMM_SEARCH_URL` pour définir l'adresse de recherche d'Atomm (`{q}` = les mots recherchés) (par défaut `https://www.atomm.com/search-result?q=<mots>&type=all`), au cas où Atomm changerait sa page de recherche.
+- **Import des paramètres.** *Paramètres → Importer des paramètres* (et `printsearch settings import <fichier> [--dry-run] [--no-tokens] [--no-library] [--user NOM]`) restaure un fichier écrit par l'export : le fichier est vérifié et prévisualisé, puis, après confirmation, ses jetons de connexion remplacent ceux des mêmes sites, ses favoris et collections sont **ajoutés** aux vôtres (rien n'est supprimé ni réordonné ; une collection de même nom est complétée) et ses réglages d'interface sont appliqués. Le fichier est traité comme non fiable : jetons et modèles sont validés, les entrées inutilisables sont ignorées et comptées, et un fichier d'un format plus récent est refusé avec un message clair. L'accès réseau, les comptes et le navigateur de recherche ne sont jamais importés.
+
 ## [0.4.0] - 2026-12-16
 
 ### Ajouté
@@ -126,6 +133,7 @@ Première version.
 - Interface en anglais et en français (anglais par défaut) et historique de recherche désactivable.
 - Packaging : métadonnées `.deb`, lanceur et icône ; compilation Windows. Publié sous licence GPL v3.
 
+[0.5.0]: https://github.com/Print-lab/PrintSearch/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Print-lab/PrintSearch/releases/tag/v0.4.0
 [0.3.5]: https://github.com/Print-lab/PrintSearch/releases/tag/v0.3.5
 [0.3.0]: https://github.com/Print-lab/PrintSearch/releases/tag/v0.3.0

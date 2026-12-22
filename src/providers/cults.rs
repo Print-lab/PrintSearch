@@ -9,12 +9,24 @@ use serde_json::json;
 
 pub struct Cults {
     http: reqwest::Client,
+    laser: bool,
 }
 
 impl Cults {
     pub fn new() -> Self {
-        Self { http: client() }
+        Self { http: client(), laser: false }
     }
+    /// Laser cutting / CNC files (SVG, DXF…) rather than 3D printing models.
+    pub fn laser() -> Self {
+        Self { http: client(), laser: true }
+    }
+}
+
+/// The API has no documented filter for the "CNC machining - Laser cutting" usage of the website, so laser mode
+/// adds the words that designers put in the titles and tags of these files ("laser cut" is also the name of
+/// the most used tag for them). It is a keyword filter, not an exact one: a few 3D models can slip through.
+fn laser_query(query: &str) -> String {
+    format!("{} laser cut", query.trim())
 }
 
 const ENDPOINT: &str = "https://cults3d.com/graphql";
@@ -66,7 +78,8 @@ impl Provider for Cults {
         let (user, key) = token
             .and_then(split_credentials)
             .ok_or_else(|| anyhow!("Cults needs your username and a free API key (Settings → Cults)"))?;
-        let mut vars = json!({ "q": query, "limit": limit });
+        let q = if self.laser { laser_query(query) } else { query.to_string() };
+        let mut vars = json!({ "q": q, "limit": limit });
         if page > 1 {
             vars["offset"] = json!((page - 1) * limit);
         }
@@ -76,12 +89,13 @@ impl Provider for Cults {
             Err(e) if e.to_string().starts_with("GraphQL error") => self.run(user, key, "", &vars, page > 1).await.map_err(|_| e)?,
             Err(e) => return Err(e),
         };
-        Ok(rows.iter().map(to_model).collect())
+        let site = if self.laser { Site::CultsLaser } else { Site::Cults3d };
+        Ok(rows.iter().map(|r| to_model(r, site)).collect())
     }
 }
 
 /// One `results` entry of the GraphQL answer -> a model.
-fn to_model(r: &Value) -> Model {
+fn to_model(r: &Value, site: Site) -> Model {
     let short = text(r, "shortUrl").unwrap_or_default();
     let url = text(r, "url").filter(|u| !u.is_empty()).unwrap_or_else(|| short.clone());
     let from = |u: &str| u.trim_end_matches('/').rsplit('/').next().unwrap_or("").trim_start_matches(':').to_string();
@@ -90,7 +104,7 @@ fn to_model(r: &Value) -> Model {
         id = from(&url); // without a short address, the last part of the page address still tells models apart
     }
     Model {
-        site: Site::Cults3d,
+        site,
         id,
         title: text(r, "name").unwrap_or_default(),
         author: r["creator"]["nick"].as_str().unwrap_or_default().to_string(),
@@ -106,12 +120,25 @@ fn to_model(r: &Value) -> Model {
 mod tests {
     #[test]
     fn id_falls_back_to_the_page_address() {
-        let m = to_model(&serde_json::json!({ "name": "x", "url": "https://cults3d.com/en/3d-model/art/vase" }));
+        let m = to_model_3d(&serde_json::json!({ "name": "x", "url": "https://cults3d.com/en/3d-model/art/vase" }));
         assert_eq!(m.id, "vase");
-        assert!(to_model(&serde_json::json!({ "name": "x" })).id.is_empty(), "nothing to go on: the search ignores it");
+        assert!(to_model_3d(&serde_json::json!({ "name": "x" })).id.is_empty(), "nothing to go on: the search ignores it");
     }
 
     use super::*;
+
+    fn to_model_3d(r: &serde_json::Value) -> Model {
+        to_model(r, Site::Cults3d)
+    }
+
+    #[test]
+    fn laser_mode_adds_the_laser_words_and_tags_the_site() {
+        assert_eq!(laser_query("  heart box "), "heart box laser cut");
+        let r = serde_json::json!({ "name": "Wolf coaster SVG DXF", "shortUrl": "https://cults3d.com/:77" });
+        let m = to_model(&r, Site::CultsLaser);
+        assert_eq!((m.site, m.id.as_str()), (Site::CultsLaser, "77"));
+        assert!(Cults::laser().laser && !Cults::new().laser);
+    }
 
     #[test]
     fn credentials_are_split_on_the_first_colon() {
@@ -129,7 +156,7 @@ mod tests {
             "illustrationImageUrl": "https://images.cults3d.com/x.jpg", "likesCount": 42, "downloadsCount": 1500,
             "price": {"cents": 1250}, "creator": {"nick": "alice"}
         });
-        let m = to_model(&r);
+        let m = to_model(&r, Site::Cults3d);
         assert_eq!((m.id.as_str(), m.title.as_str(), m.author.as_str()), ("1234567", "Benchy the boat", "alice"));
         assert_eq!(m.url, "https://cults3d.com/en/3d-model/various/benchy");
         assert_eq!((m.likes, m.downloads, m.price), (Some(42), Some(1500), Some(12.5)));
@@ -139,12 +166,12 @@ mod tests {
 
     #[test]
     fn minimal_answer_and_free_model() {
-        let m = to_model(&serde_json::json!({"name": "Free thing", "shortUrl": "https://cults3d.com/:9/", "price": {"cents": 0}}));
+        let m = to_model_3d(&serde_json::json!({"name": "Free thing", "shortUrl": "https://cults3d.com/:9/", "price": {"cents": 0}}));
         assert_eq!(m.id, "9");
         assert_eq!(m.url, "https://cults3d.com/:9/"); // no `url` field: falls back to the short address
         assert_eq!(m.price, Some(0.0));
         assert_eq!((m.likes, m.downloads, m.author.as_str()), (None, None, ""));
-        assert_eq!(to_model(&serde_json::json!({"name": "x", "shortUrl": "https://cults3d.com/:5"})).price, None);
+        assert_eq!(to_model_3d(&serde_json::json!({"name": "x", "shortUrl": "https://cults3d.com/:5"})).price, None);
     }
 
     #[test]

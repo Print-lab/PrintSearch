@@ -7,13 +7,14 @@ Une petite application Rust avec une interface web locale et un mode ligne de co
 
 ![Capture d'écran de PrintSearch 1](printsearch.png)
 
-> **Non affilié à Thingiverse, Printables, MakerWorld, Thangs, Cults ni MyMiniFactory.** Les noms et logos appartiennent à leurs propriétaires et ne servent qu'à identifier chaque source. Voir [Limites et mentions légales](#limites-et-mentions-légales).
+> **Non affilié à Thingiverse, Printables, MakerWorld, Thangs, Cults, MyMiniFactory ni Atomm.** Les noms et logos appartiennent à leurs propriétaires et ne servent qu'à identifier chaque source. Voir [Limites et mentions légales](#limites-et-mentions-légales).
 
 <!-- Ajoutez une capture d'écran ici : ![PrintSearch](docs/screenshot.png) -->
 
 ## Fonctionnalités
 
 - Recherche en parallèle sur **Thingiverse, Printables, MakerWorld, Thangs, Cults et MyMiniFactory** ; les résultats sont entrelacés par site et s'affichent dès que chaque site répond (un site lent ne retarde jamais les autres).
+- Un **mode laser** (interrupteur à côté de la barre de recherche) : la même recherche unique, pour les **fichiers de découpe et de gravure laser** de la section *Laser & Cut Models* de MakerWorld, d'**Atomm** et de **Cults** (voir [Mode laser](#mode-laser)).
 - Filtres : **sites, prix (gratuit / payant), tri (pertinence / likes / téléchargements), likes minimum, téléchargements minimum, résultats par site**. Changer un filtre relance la recherche automatiquement.
 - **Charger plus de résultats** (pagination) et petit cache pour que les recherches répétées soient rapides.
 - **Comptes pour plusieurs personnes** (utilisateurs simples ou administrateurs), chacun avec ses favoris, collections, historique, likes et connexions, et un **accès depuis votre réseau local** facultatif (voir [Premier démarrage, comptes et accès réseau](#premier-démarrage-comptes-et-accès-réseau)).
@@ -79,7 +80,7 @@ L'icône est intégrée avec `windres` (fourni par `mingw-w64`) ; s'il manque, l
 Le dépôt contient un workflow **GitHub Actions**, `.github/workflows/build.yml`, pour publier une version sans avoir trois ordinateurs. À chaque push sur `main` et à chaque pull request, il lance les tests sous Linux, macOS et Windows et construit les paquets ; on les télécharge depuis la page de l'exécution, onglet **Actions**. Quand vous poussez une étiquette, il crée aussi la **release GitHub** :
 
 ```bash
-git tag v0.4.0 && git push origin v0.4.0     # l'étiquette doit correspondre à la version de Cargo.toml
+git tag v0.5.0 && git push origin v0.5.0     # l'étiquette doit correspondre à la version de Cargo.toml
 ```
 
 | Fichier de la release | Pour |
@@ -125,6 +126,20 @@ printsearch serve --no-tray # sans icône : tourne dans ce terminal, Ctrl+C pour
 
 Tapez une recherche et validez avec Entrée. Les filtres sont sous la barre de recherche ; le bouton ⚙ (en haut à droite) ouvre la page **Paramètres**.
 
+### Mode laser
+
+L'interrupteur **Impression 3D / Laser** au-dessus de la barre de recherche change ce qui est recherché (votre choix est mémorisé par le navigateur). En mode laser, PrintSearch cherche des fichiers à découper ou à graver (SVG, DXF…), et non des modèles 3D, sur :
+
+| Site | Ce qui est recherché | Comment |
+|---|---|---|
+| **MakerWorld Laser** | uniquement la section *Laser & Cut Models* (`makerworld.com/en/search/laser-and-cut-models`) | navigateur d'arrière-plan, sans compte |
+| **Atomm** | les projets et modèles personnalisables d'[atomm.com](https://www.atomm.com/) (la communauté d'xTool) | navigateur d'arrière-plan, sans compte |
+| **Cults Laser** | les créations de Cults trouvées avec vos mots plus « laser cut » | API officielle, la **même clé d'API gratuite** qu'en mode impression 3D |
+
+Like et collections en ligne ne sont pas disponibles en mode laser, mais **les favoris ★ et vos collections locales fonctionnent** comme d'habitude. La ligne de commande a le même mode : `printsearch search "dessous de verre" --laser`.
+
+À savoir : l'API de Cults n'a pas de filtre « laser » documenté, les mots *laser cut* sont donc ajoutés à votre recherche ; c'est un filtre par mots-clés et quelques modèles 3D peuvent s'y glisser. Si Atomm ne renvoie jamais rien, voir [Dépannage](#dépannage).
+
 ### Icône de la barre d'état
 
 **Clic gauche** : ouvre l'interface ; **clic droit** : menu *Ouvrir PrintSearch*, *Quitter*. On peut aussi quitter depuis ⚙ Paramètres → Application, avec la commande `quit`, ou avec `printsearch quit` dans un terminal.
@@ -159,9 +174,11 @@ On ne peut pas supprimer ni rétrograder le dernier administrateur, ni supprimer
 - **Mot de passe administrateur perdu :** il ne peut pas être récupéré. Arrêtez PrintSearch (`printsearch quit`) et lancez `printsearch admin reset` : cela supprime les comptes administrateurs (les comptes simples et les données de chacun sont conservés) et désactive l'accès réseau ; créez ensuite un nouvel administrateur dans les paramètres. `printsearch admin status` liste les comptes.
 - `PRINTSEARCH_BIND` (une adresse) l'emporte toujours sur le réglage réseau, pour qui exécute PrintSearch sur un serveur.
 
-### Exporter les paramètres
+### Exporter et importer les paramètres
 
-*Paramètres → Exporter les paramètres* enregistre un fichier JSON avec **vos** sites connectés, le nom et le rôle de votre compte, et les préférences gardées par votre navigateur (langue, historique activé ou non, vérification automatique des mises à jour) ; pour un administrateur, il contient aussi les réglages de l'application (navigateur de recherche, accès réseau, liste des comptes avec leurs rôles). Deux options : **inclure les jetons de connexion** (secret : le fichier permet à quiconque d'utiliser vos comptes ; il demande donc votre mot de passe, vous avertit et, sous Linux et macOS, n'est lisible que par vous quand il est écrit depuis le terminal) et **inclure mes favoris et mes collections**. Aucun mot de passe ni empreinte de mot de passe, ni l'historique de recherche, n'est jamais exporté. Depuis un terminal : `printsearch settings export [chemin] [--secrets] [--library] [--user NOM]`. Il n'y a pas encore d'import : pour restaurer, recopiez les valeurs à la main.
+*Paramètres → Exporter les paramètres* enregistre un fichier JSON avec **vos** sites connectés, le nom et le rôle de votre compte, et les préférences gardées par votre navigateur (langue, historique activé ou non, vérification automatique des mises à jour) ; pour un administrateur, il contient aussi les réglages de l'application (navigateur de recherche, accès réseau, liste des comptes avec leurs rôles). Deux options : **inclure les jetons de connexion** (secret : le fichier permet à quiconque d'utiliser vos comptes ; il demande donc votre mot de passe, vous avertit et, sous Linux et macOS, n'est lisible que par vous quand il est écrit depuis le terminal) et **inclure mes favoris et mes collections**. Aucun mot de passe ni empreinte de mot de passe, ni l'historique de recherche, n'est jamais exporté. Depuis un terminal : `printsearch settings export [chemin] [--secrets] [--library] [--user NOM]`.
+
+*Paramètres → Importer des paramètres* restaure un tel fichier, par exemple sur un nouvel ordinateur. PrintSearch vérifie d'abord le fichier et montre ce qu'il changerait, puis n'importe qu'après votre confirmation. Les **jetons de connexion** (si le fichier en contient) remplacent ceux des mêmes sites ; les **favoris et collections** (si le fichier en contient) sont *ajoutés* aux vôtres, jamais à leur place : ce que vous avez déjà garde sa position, et une collection de même nom est complétée au lieu d'être dupliquée ; les **réglages de l'interface** (langue, historique, vérification des mises à jour) sont appliqués à ce navigateur. Vous pouvez décocher les jetons ou la bibliothèque avant de choisir le fichier. Le fichier est traité comme non fiable : chaque jeton est vérifié comme s'il était saisi dans les paramètres, chaque modèle comme s'il venait d'une recherche, et une entrée inutilisable est ignorée et comptée. L'accès réseau, les comptes et le navigateur de recherche ne sont **jamais** importés, même par un administrateur (ouvrir PrintSearch au réseau doit rester un acte délibéré, et le navigateur de recherche désigne un programme à lancer) : l'import le signale et vous les modifiez dans les paramètres. Depuis un terminal : `printsearch settings import <fichier> [--dry-run] [--no-tokens] [--no-library] [--user NOM]`.
 
 ### Favoris et collections
 
@@ -182,6 +199,7 @@ Chaque carte de résultat a une **étoile ☆** (un clic garde le modèle dans v
 printsearch search "benchy"
 printsearch search "support casque" --sites thingiverse,printables -l 5
 printsearch search "vase" --price free --sort likes --min-likes 100 --page 2
+printsearch search "dessous de verre" --laser      # mode laser : MakerWorld Laser & Cut, Atomm, Cults
 
 printsearch login thingiverse                      # OAuth (voir plus bas)
 printsearch login printables --token <JETON>
@@ -190,6 +208,7 @@ printsearch collect thingiverse <ID_COLLECTION> 763622
 
 printsearch favorites                              # vos favoris locaux (★)
 printsearch settings export --library              # exporter les paramètres (--secrets pour les jetons)
+printsearch settings import reglages.json --dry-run  # voir ce qu'un fichier exporté changerait
 printsearch admin status                           # les comptes et le réglage réseau
 printsearch favorites --user ann                   # les favoris d'un compte (obligatoire avec plusieurs comptes)
 printsearch collections show "Vases"               # modèles d'une de vos collections locales
@@ -351,6 +370,7 @@ Quand une valeur est inconnue (par exemple les likes sur MakerWorld), les filtre
 - **« Aucun navigateur basé sur Chromium trouvé »** : installez Chrome, Edge, Brave ou Chromium, ou choisissez-en un (ou saisissez son chemin) dans ⚙ Paramètres → *Navigateur utilisé pour les recherches*. `printsearch browser` liste ce qui a été détecté.
 - **« Le navigateur ne démarre pas (délai de 35 s) »** : le navigateur choisi n'est probablement pas basé sur Chromium (ou le chemin est faux). Choisissez-en un autre dans les Paramètres.
 - **MakerWorld ou Thingiverse ne renvoie rien / « aucun résultat lu »** : le site affiche probablement une vérification anti-bot (par exemple une page intitulée « Just a moment… ») que le navigateur automatisé ne passe pas toujours. Pour Thingiverse, connectez-vous avec un App Token pour passer par l'API. Le bandeau d'erreur affiche le titre de la page lue, ce qui aide au diagnostic.
+- **Atomm ne renvoie rien (mode laser)** : l'erreur indique le titre de la page, le début de son texte et les derniers liens de la page. PrintSearch lit `https://www.atomm.com/search-result?q=<mots>&type=all` ; si Atomm change cette page, ouvrez atomm.com, faites une recherche, copiez l'adresse de la page de résultats et donnez-la à PrintSearch avec la variable d'environnement `PRINTSEARCH_ATOMM_SEARCH_URL`, avec `{q}` à l'endroit des mots recherchés, par exemple `PRINTSEARCH_ATOMM_SEARCH_URL='https://www.atomm.com/search-result?q={q}&type=all'`.
 - **Thingiverse est lent sans jeton** : c'est le repli par navigateur ; utilisez un App Token.
 - **Printables renvoie une erreur GraphQL ou rien** : l'API non officielle a peut-être changé ; ouvrez une issue avec le message.
 - **Like échoue** : votre jeton a peut-être expiré ou la route a changé (voir *Fonctionnalités par site*).
@@ -365,7 +385,8 @@ Quand une valeur est inconnue (par exemple les likes sur MakerWorld), les filtre
 ## Limites et mentions légales
 
 - MakerWorld, Thangs et Printables sont consultés par des moyens **non officiels** (un navigateur sans interface qui lit leurs pages, et un point d'accès GraphQL non documenté pour Printables). Cults et MyMiniFactory sont consultés par leurs **API officielles**, avec votre propre clé. L'adresse de recherche et la forme des liens de Thangs, ainsi que les champs de l'API MyMiniFactory, n'ont pas pu être vérifiés avec une vraie session au moment de leur ajout. Ceux-ci peuvent changer ou être bloqués à tout moment, et leurs conditions d'utilisation peuvent restreindre l'accès automatisé. Utilisez PrintSearch pour un **usage personnel, avec un volume de requêtes raisonnable**, et consultez les conditions de chaque site. Vous êtes responsable de votre usage.
-- Aucune affiliation ni approbation de la part de Thingiverse (MakerBot/UltiMaker), Printables (Prusa Research) ou MakerWorld (Bambu Lab). Les marques et logos appartiennent à leurs propriétaires.
+- Le mode laser lit MakerWorld et Atomm avec le navigateur d'arrière-plan (moyens non officiels, comme les autres sites lus par navigateur) et Cults par son API officielle. Le filtre laser de Cults est une recherche par mots-clés (voir [Mode laser](#mode-laser)).
+- Aucune affiliation ni approbation de la part de Thingiverse (MakerBot/UltiMaker), Printables (Prusa Research), MakerWorld (Bambu Lab) ou Atomm (xTool). Les marques et logos appartiennent à leurs propriétaires.
 - Les résultats, miniatures et modèles appartiennent à leurs auteurs ; respectez toujours la licence de chaque modèle.
 
 ## Structure du projet
@@ -380,7 +401,7 @@ src/log.rs             fichier de journal, rotation, export
 src/server.rs          serveur web local (axum) + API JSON
 src/search.rs          recherche multi-sites, fusion, filtres, tri
 src/browser.rs         lecteur de pages sans interface (détection, instance partagée, cache)
-src/providers/         un fichier par site (Thingiverse, Printables, MakerWorld) + web.rs (Thangs, Cults, MyMiniFactory)
+src/providers/         un fichier par site (Thingiverse, Printables, MakerWorld, Atomm, Cults, MyMiniFactory) + web.rs (Thangs) ; MakerWorld et Cults servent aussi le mode laser
 src/config.rs          stockage des jetons
 src/library.rs         favoris et collections locaux (library.json)
 src/admin.rs           comptes, mots de passe, sessions, frein de connexion

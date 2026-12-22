@@ -33,6 +33,9 @@ struct Scan {
     title: String,
     #[serde(default)]
     text: String,
+    /// A few link addresses of the page (the last ones): tells what the page links to when no card matched.
+    #[serde(default)]
+    sample: Vec<String>,
 }
 
 /// A compatible browser found on this machine.
@@ -179,7 +182,8 @@ const JS: &str = r#"(() => {
   return JSON.stringify({
     cards,
     title: document.title,
-    text: (document.body ? document.body.innerText : '').replace(/\s+/g, ' ').slice(0, 120)
+    text: (document.body ? document.body.innerText : '').replace(/\s+/g, ' ').slice(0, 120),
+    sample: [...document.querySelectorAll('a[href]')].map(a => a.getAttribute('href')).filter(h => h && h.length > 1 && !h.startsWith('#')).slice(-8)
   });
 })()"#;
 
@@ -348,7 +352,7 @@ fn poll(tab: &Arc<Tab>, url: &str, js: &str, needed: usize) -> Result<(Vec<Card>
             .unwrap_or_default();
 
         if scan.cards.is_empty() {
-            diag = format!("title \"{}\", start of the text: \"{}\"", scan.title, scan.text);
+            diag = format!("title \"{}\", start of the text: \"{}\", last links: {:?}", scan.title, scan.text, scan.sample);
             continue;
         }
         stagnant = if scan.cards.len() > cards.len() { 0 } else { stagnant + 1 };

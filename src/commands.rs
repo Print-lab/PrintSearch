@@ -27,6 +27,9 @@ pub enum Cmd {
         query: String,
         #[arg(short, long, value_enum, num_args = 1.., value_delimiter = ',')]
         sites: Vec<Site>,
+        /// Laser cutting / engraving files (MakerWorld "Laser & Cut", Atomm, Cults) instead of 3D models
+        #[arg(long)]
+        laser: bool,
         /// Results requested per site and per page
         #[arg(short, long, default_value_t = 10)]
         limit: usize,
@@ -110,7 +113,7 @@ pub enum Cmd {
         #[command(subcommand)]
         action: AdminAction,
     },
-    /// Settings: `settings export [path] [--secrets] [--library]`
+    /// Settings: `settings export [path] [--secrets] [--library]`, `settings import <file> [--dry-run]`
     Settings {
         #[command(subcommand)]
         action: SettingsAction,
@@ -140,6 +143,23 @@ pub enum SettingsAction {
         /// Include the favourites and collections
         #[arg(long)]
         library: bool,
+        /// Whose connections and library (needed when there are several accounts)
+        #[arg(long)]
+        user: Option<String>,
+    },
+    /// Restore a file written by `settings export`: its connection tokens are saved and its favourites and collections are
+    /// added to yours (nothing is deleted). Network access, accounts and the search browser are never imported.
+    Import {
+        path: String,
+        /// Only show what the file would change
+        #[arg(long)]
+        dry_run: bool,
+        /// Do not import the connection tokens
+        #[arg(long)]
+        no_tokens: bool,
+        /// Do not import the favourites and collections
+        #[arg(long)]
+        no_library: bool,
         /// Whose connections and library (needed when there are several accounts)
         #[arg(long)]
         user: Option<String>,
@@ -241,13 +261,17 @@ fn show_models(out: &mut String, lib: &Library, keys: &[String]) -> Result<()> {
 
 pub async fn execute(cmd: Cmd, ctx: &Ctx, out: &mut String) -> Result<()> {
     match cmd {
-        Cmd::Search { query, sites, limit, page, price, sort, min_likes, min_downloads } => {
-            let sites = if sites.is_empty() { Site::ALL.to_vec() } else { sites };
+        Cmd::Search { query, sites, laser, limit, page, price, sort, min_likes, min_downloads } => {
+            let sites = match (sites.is_empty(), laser) {
+                (false, _) => sites,
+                (true, true) => Site::LASER.to_vec(),
+                (true, false) => Site::ALL.to_vec(),
+            };
             let filters = Filters { price, sort, min_likes, min_downloads };
             let snapshot = ctx.cfg.lock().await.clone();
             let res = search_all(&snapshot, &sites, &query, limit, page.max(1), &filters).await;
             for s in &res.skipped {
-                writeln!(out, "[{}] skipped: needs an API key (`login {} --token ...`, see the README)", s.key(), s.key())?;
+                writeln!(out, "[{}] skipped: needs an API key (`login {} --token ...`, see the README)", s.key(), s.credentials().key())?;
             }
             for (s, e) in &res.errors {
                 writeln!(out, "[{s}] error: {e}")?;
@@ -418,6 +442,57 @@ pub async fn execute(cmd: Cmd, ctx: &Ctx, out: &mut String) -> Result<()> {
                 writeln!(out, "Settings exported to {}", dest.display())?;
                 if secrets {
                     writeln!(out, "This file contains your connection tokens: keep it private.")?;
+                }
+            }
+            SettingsAction::Import { path, dry_run, no_tokens, no_library, user } => {
+                let cfg = ctx.cfg.lock().await.clone();
+                if ctx.in_app && !cfg.accounts.is_empty() {
+                    bail!("with accounts, use the import button in the settings (it imports into the account you are signed in with)");
+                }
+                let size = std::fs::metadata(&path).with_context(|| format!("cannot read {path}"))?.len();
+                if size > crate::import::MAX_FILE_BYTES as u64 {
+                    bail!("{path} is too large to be a settings file");
+                }
+                let text = std::fs::read_to_string(&path).with_context(|| format!("cannot read {path}"))?;
+                let file: serde_json::Value = serde_json::from_str(&text).with_context(|| format!("{path} is not a valid JSON file"))?;
+                let plan = crate::import::parse(&file, !no_tokens, !no_library).map_err(anyhow::Error::msg)?;
+                let store = store_for(&cfg, user.as_deref())?;
+                let lib_path = store.library_path();
+                let report = match &plan.library {
+                    Some(l) if dry_run => Some(library::load_at(&lib_path)?.merge_json(l)?),
+                    Some(l) => Some(library::update_at(&lib_path, |lib| lib.merge_json(l))?),
+                    None => None,
+                };
+                if !dry_run && !plan.tokens.is_empty() {
+                    if cfg.accounts.is_empty() {
+                        let mut c = ctx.cfg.lock().await;
+                        for (site, token) in &plan.tokens {
+                            c.tokens.insert(site.key().into(), token.clone());
+                        }
+                        c.save()?;
+                    } else {
+                        store.update_profile(|p| {
+                            p.tokens.extend(plan.tokens.iter().map(|(s, t)| (s.key().to_string(), t.clone())));
+                            Ok(())
+                        })?;
+                    }
+                }
+                let verb = if dry_run { "Would import" } else { "Imported" };
+                let sites: Vec<_> = plan.tokens.iter().map(|(s, _)| s.key()).collect();
+                writeln!(out, "{verb} {} connection(s){}", sites.len(), if sites.is_empty() { String::new() } else { format!(": {}", sites.join(", ")) })?;
+                if let Some(r) = &report {
+                    writeln!(out, "{verb} {} model(s), {} favourite(s), {} new collection(s), {} model(s) added to collections ({} entries skipped)", r.models, r.favorites, r.collections_created, r.collection_items, r.skipped)?;
+                }
+                if plan.ui != Default::default() {
+                    writeln!(out, "The interface settings of the file (language, history, updates) apply from the settings page of the web interface only.")?;
+                }
+                for n in &plan.notes {
+                    writeln!(out, "Note: {n}")?;
+                }
+                if dry_run {
+                    writeln!(out, "Nothing was changed (--dry-run).")?;
+                } else {
+                    log_info!("settings imported from a file (connections: {}, library: {})", sites.len(), report.is_some());
                 }
             }
         },

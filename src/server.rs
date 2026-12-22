@@ -4,6 +4,7 @@ use crate::admin;
 use crate::commands::{self, Ctx};
 use crate::config::{Account, Config, Role};
 use crate::export;
+use crate::import;
 use crate::log::{self, log_info, log_warn};
 use crate::net;
 use crate::library;
@@ -129,6 +130,7 @@ pub async fn run(listener: std::net::TcpListener, open_browser: bool, mut rebind
         .route("/api/accounts/password", post(accounts_password))
         .route("/api/network", get(network_get).post(network_set))
         .route("/api/settings/export", post(settings_export))
+        .route("/api/settings/import", post(settings_import).layer(DefaultBodyLimit::max(import::MAX_FILE_BYTES))) // a library file is larger than any other request
         .route("/api/command", post(command))
         .route("/api/logs", get(logs_text))
         .route("/api/logs/export", get(logs_export))
@@ -228,6 +230,9 @@ struct LoginBody {
 
 async fn login(State(cfg): State<Shared>, Extension(who): Extension<Who>, Json(b): Json<LoginBody>) -> ApiResult {
     let site = site_of(&b.site)?;
+    if !site.supports_account() {
+        return Err((StatusCode::BAD_REQUEST, format!("{} is searched without an account", site.key())));
+    }
     let token = b.token.filter(|t| !t.trim().is_empty()).ok_or((StatusCode::BAD_REQUEST, "empty token".into()))?;
     if site == Site::Cults3d && crate::providers::cults::split_credentials(&token).is_none() {
         return Err((StatusCode::BAD_REQUEST, "for Cults, enter your username and your API key".into()));
@@ -633,6 +638,47 @@ async fn settings_export(State(cfg): State<Shared>, Extension(who): Extension<Wh
     Ok(Json(export::build(&global, &own_tokens, person.as_deref(), who.identity.is_admin(), b.secrets, lib.as_ref())))
 }
 
+#[derive(Deserialize)]
+struct ImportBody {
+    /// The settings file, as written by the export
+    file: Value,
+    /// Only check the file and say what would be imported
+    #[serde(default)]
+    dry_run: bool,
+    #[serde(default = "yes")]
+    tokens: bool,
+    #[serde(default = "yes")]
+    library: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+/// Restores what an export holds, for the person asking and nobody else: their connections, then their library (added to,
+/// never replaced). With `dry_run` nothing is written. The application-wide settings are never imported (see import.rs).
+async fn settings_import(State(cfg): State<Shared>, Extension(who): Extension<Who>, Json(b): Json<ImportBody>) -> ApiResult {
+    let plan = import::parse(&b.file, b.tokens, b.library).map_err(|m| (StatusCode::BAD_REQUEST, m))?;
+    let path = store_of(&who)?.library_path();
+    let report = match plan.library.clone() {
+        Some(file) => {
+            let dry = b.dry_run;
+            Some(
+                blocking(move || if dry { library::load_at(&path)?.merge_json(&file) } else { library::update_at(&path, |l| l.merge_json(&file)) })
+                    .await?,
+            )
+        }
+        None => None,
+    };
+    if !b.dry_run {
+        for (site, token) in &plan.tokens {
+            save_token(&cfg, &who, *site, Some(token.clone())).await?;
+        }
+        log_info!("settings imported (connections: {}, library: {})", plan.tokens.len(), report.is_some());
+    }
+    Ok(Json(import::summary(&plan, report.as_ref(), !b.dry_run)))
+}
+
 // ---- Accounts (administrators, from this computer)
 
 fn account_json(a: &Account) -> Value {
@@ -887,6 +933,7 @@ async fn icon(Path(name): Path<String>) -> Result<([(header::HeaderName, &'stati
         "thangs.svg" => include_str!("../web/icons/thangs.svg"),
         "cults3d.svg" => include_str!("../web/icons/cults3d.svg"),
         "myminifactory.svg" => include_str!("../web/icons/myminifactory.svg"),
+        "atomm.svg" => include_str!("../web/icons/atomm.svg"),
         _ => return Err(StatusCode::NOT_FOUND),
     };
     Ok(([(header::CONTENT_TYPE, "image/svg+xml"), (header::CACHE_CONTROL, "public, max-age=86400")], svg))

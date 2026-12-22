@@ -84,6 +84,7 @@ fn path() -> Result<PathBuf> {
 impl Config {
     pub fn token_for(&self, site: crate::providers::Site) -> Option<String> {
         use crate::providers::Site;
+        let site = site.credentials(); // the laser sections of Cults/MakerWorld use the same connection
         self.tokens.get(site.key()).cloned().or_else(|| match site {
             Site::Thingiverse => std::env::var("THINGIVERSE_APP_TOKEN").ok(),
             _ => None,
