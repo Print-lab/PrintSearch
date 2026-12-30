@@ -1,6 +1,6 @@
 [package]
 name = "printsearch"
-version = "0.5.0"
+version = "0.6.0"
 authors = ["Print-lab"]
 edition = "2021"
 description = "Recherche unifiée de modèles 3D (Thingiverse, Printables, MakerWorld, Thangs, Cults, MyMiniFactory)"
@@ -10,20 +10,21 @@ readme = "README.md"
 
 [dependencies]
 tokio = { version = "1", features = ["full"] }
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "rustls-tls-native-roots"] }
+reqwest = { version = "0.13", default-features = false, features = ["json", "query", "form", "rustls"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 clap = { version = "4", features = ["derive"] }
 anyhow = "1"
 async-trait = "0.1"
 futures = "0.3"
-directories = "5"
+directories = "6"
 urlencoding = "2"
-axum = "0.7"
+axum = "0.8"
 headless_chrome = "1"
 open = "5"
-argon2 = "0.5"      # administrator password hashing (Argon2id)
-getrandom = "0.3"   # salts and session tokens
+sha2 = "0.11"       # API key digests
+argon2 = "0.6"      # administrator password hashing (Argon2id)
+getrandom = "0.4"   # salts and session tokens
 
 [features]
 default = ["tray"]
@@ -32,13 +33,13 @@ default = ["tray"]
 tray = ["dep:tray-icon"]
 
 [target.'cfg(any(windows, target_os = "linux"))'.dependencies]
-tray-icon = { version = "0.26", default-features = false, features = ["ksni"], optional = true }
+tray-icon = { version = "0.29", default-features = false, features = ["ksni"], optional = true }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_Console", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_Console", "Win32_UI_WindowsAndMessaging"] }
 
 [build-dependencies]
 winresource = "0.1"

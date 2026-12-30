@@ -7,6 +7,9 @@ use std::{collections::BTreeMap, fs, path::PathBuf};
 /// and the browser used to read pages ("auto", an identifier or a path).
 #[derive(Serialize, Deserialize, Default, Clone)]
 pub struct Config {
+    /// PrintSearch API keys (digests only), by account name; "" is the owner without account
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub api_keys: BTreeMap<String, crate::api::ApiKey>,
     #[serde(default)]
     pub tokens: BTreeMap<String, String>,
     #[serde(default)]

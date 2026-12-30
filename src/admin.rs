@@ -15,7 +15,7 @@
 use crate::config::{Account, Role};
 use anyhow::{anyhow, Result};
 use argon2::{
-    password_hash::{PasswordHash, SaltString},
+    password_hash::phc::PasswordHash,
     Argon2, PasswordHasher, PasswordVerifier,
 };
 use std::{
@@ -78,8 +78,7 @@ pub fn check_password(p: &str, username: &str) -> Result<(), String> {
 pub fn hash_password(password: &str) -> Result<String> {
     let mut salt = [0u8; 16];
     getrandom::fill(&mut salt).map_err(|e| anyhow!("no source of randomness: {e}"))?;
-    let salt = SaltString::encode_b64(&salt).map_err(|e| anyhow!("{e}"))?;
-    Ok(Argon2::default().hash_password(password.as_bytes(), &salt).map_err(|e| anyhow!("{e}"))?.to_string())
+    Ok(Argon2::default().hash_password_with_salt(password.as_bytes(), &salt).map_err(|e| anyhow!("{e}"))?.to_string())
 }
 
 fn password_matches(hash: &str, password: &str) -> bool {
@@ -272,6 +271,14 @@ pub fn clear_cookie() -> String {
 
 #[cfg(test)]
 mod tests {
+    /// Accounts created before the argon2 update must still be able to sign in.
+    #[test]
+    fn a_hash_written_by_argon2_0_5_still_verifies() {
+        let old = "$argon2id$v=19$m=19456,t=2,p=1$L33Iu63XcoK+Q+22Sp1ugg$Aftr96TQVp44fw8fJIpY88dohfp8TwZQonFrKCg665E";
+        assert!(super::password_matches(old, "old-version-pw1"));
+        assert!(!super::password_matches(old, "old-version-pw2"));
+    }
+
     use super::*;
 
     /// The sessions and the brake are globals: the tests that use them take turns.

@@ -425,6 +425,14 @@ Voir [CHANGELOG.fr.md](CHANGELOG.fr.md).
 
 Les [issues](https://github.com/Print-lab/PrintSearch/issues) et pull requests sont bienvenues, en particulier pour vérifier ou corriger les points d'accès expérimentaux, ajouter des sites et des traductions (l'objet `I18N` dans `web/index.html`).
 
+## Clé API et MCP
+
+Créez une clé dans *Paramètres → Clé API et MCP* (sur l’ordinateur qui exécute PrintSearch). Elle n’ouvre que la recherche et vos favoris.
+
+- HTTP : `GET /api/search?q=benchy` avec l’en-tête `Authorization: Bearer <clé>`.
+- MCP en HTTP : `http://localhost:8787/mcp`, même en-tête.
+- MCP en stdio : lancez `printsearch mcp` avec `PRINTSEARCH_API_KEY` défini (PrintSearch doit être lancé).
+
 ## Licence
 
 PrintSearch est un logiciel libre, publié sous licence **GNU General Public License v3.0** (GPL-3.0). Voir le fichier [LICENSE](LICENSE).

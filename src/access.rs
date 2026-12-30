@@ -54,7 +54,7 @@ pub fn classify(_method: &Method, path: &str) -> Access {
         "/api/search" => Access::Search,
         "/api/library" | "/api/library/export" | "/api/like" | "/api/collect" | "/api/login" | "/api/logout" | "/api/profile" | "/api/history" | "/api/admin/password"
         | "/api/settings/export" | "/api/settings/import" => Access::Personal,
-        "/auth/thingiverse" => Access::PersonalLocal,
+        "/auth/thingiverse" | "/api/apikey" => Access::PersonalLocal,
         _ => Access::Admin,
     }
 }
@@ -115,7 +115,7 @@ mod tests {
             (&g, "/", Open), (&g, "/icons/thangs.svg", Open), (&g, "/api/status", Open), (&g, "/api/update", Open), (&p, "/api/lang", Open),
             (&g, "/api/admin/session", Open), (&p, "/api/admin/login", Open), (&p, "/api/admin/logout", Open),
             (&p, "/api/quit", LocalOpen), (&p, "/api/admin/create", LocalOpen), (&p, "/api/admin/setup-done", LocalOpen), (&g, "/callback", LocalOpen),
-            (&g, "/api/search", Search),
+            (&g, "/api/search", Search), (&g, "/api/apikey", PersonalLocal), (&p, "/api/apikey", PersonalLocal),
             (&g, "/api/library", Personal), (&p, "/api/library", Personal), (&g, "/api/library/export", Personal), (&p, "/api/like", Personal), (&p, "/api/collect", Personal),
             (&p, "/api/login", Personal), (&p, "/api/logout", Personal), (&g, "/api/profile", Personal), (&p, "/api/history", Personal),
             (&p, "/api/admin/password", Personal), (&p, "/api/settings/export", Personal), (&p, "/api/settings/import", Personal),

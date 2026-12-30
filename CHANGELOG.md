@@ -5,6 +5,26 @@
 All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.6.0] - 2026-12-30
+
+### Added
+- The Like and online Collection buttons are hidden by default until a Thingiverse or Printables account is connected.
+- **Security:** pages from other sites can no longer call the API or start a Thingiverse login, the interface cannot be framed, and results only keep web links.
+- **API key and MCP server** (*Settings → API key and MCP*): a per-person key opens `/api/search` and `POST /mcp` (tools `search_models`, `get_library`); `printsearch mcp` serves MCP on standard input/output.
+- Back-to-top button, an option to hide the Like and online Collection buttons, and switches instead of checkboxes.
+- The share button is an icon.
+- Dependencies updated: argon2 0.6, axum 0.8, directories 6, getrandom 0.4, reqwest 0.13 (TLS now through rustls with aws-lc-rs and the system certificate verifier), tray-icon 0.29, windows-sys 0.101. Building needs Rust 1.90 or newer. Existing accounts keep their passwords.
+- **Share button** on every result (system share sheet, or the link is copied).
+- **Theme**: follow the system (default), light or dark, in *Settings → General*.
+- On wide screens all the sites are on one line.
+- **Main colour.** *Settings → General* offers six colours or a custom one (blue by default), remembered by the browser. It is not part of the settings export.
+
+### Changed
+- The sites are selected with pill buttons: a coloured outline marks a selected site, the checkbox is no longer shown.
+
+### Fixed
+- Unticked sites stay unticked after switching between 3D and laser mode or reloading the page.
+
 ## [0.5.0] - 2026-12-22
 
 ### Added
@@ -133,6 +153,7 @@ Initial release.
 - English and French interface (English by default) and a search history that can be turned off.
 - Packaging: `.deb` metadata, launcher and icon; Windows build. Released under the GPL v3.
 
+[0.6.0]: https://github.com/Print-lab/PrintSearch/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/Print-lab/PrintSearch/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Print-lab/PrintSearch/releases/tag/v0.4.0
 [0.3.5]: https://github.com/Print-lab/PrintSearch/releases/tag/v0.3.5

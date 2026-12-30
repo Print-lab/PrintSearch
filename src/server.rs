@@ -24,7 +24,7 @@ use serde_json::{json, Value};
 use std::{net::{IpAddr, SocketAddr}, sync::Arc};
 use tokio::sync::Mutex;
 
-type Shared = Arc<Mutex<Config>>;
+pub(crate) type Shared = Arc<Mutex<Config>>;
 type ApiResult = Result<Json<Value>, (StatusCode, String)>;
 
 fn err(e: impl std::fmt::Display) -> (StatusCode, String) {
@@ -36,8 +36,8 @@ fn site_of(k: &str) -> Result<Site, (StatusCode, String)> {
 
 /// Who is asking and from where, decided for every request by `authorize` and read by the handlers.
 #[derive(Clone)]
-struct Who {
-    identity: Identity,
+pub(crate) struct Who {
+    pub(crate) identity: Identity,
     /// The request comes from the computer running PrintSearch
     local: bool,
     ip: IpAddr,
@@ -50,6 +50,33 @@ fn cookie_token(h: &HeaderMap) -> Option<String> {
 /// Protection against third-party web pages (CSRF, "DNS rebinding"): only requests addressed to one of our host names
 /// and, when they carry an origin, coming from one of our host names are accepted. Then the request is tied to an
 /// account (the session cookie) and checked against the access level of its route (see access.rs).
+/// A web page elsewhere can make the browser send a GET without `Origin` (image, link, frame): it could start
+/// searches or a Thingiverse login. Browsers say where a request comes from; programs send nothing.
+fn foreign_request(path: &str, fetch_site: Option<&str>) -> bool {
+    (path.starts_with("/api/") || path.starts_with("/auth/")) && !matches!(fetch_site, None | Some("same-origin" | "none"))
+}
+
+/// No page may frame the interface (clickjacking), and no address leaks to the sites it links to.
+async fn secure_headers(req: axum::extract::Request, next: axum::middleware::Next) -> Response {
+    let mut res = next.run(req).await;
+    for (name, value) in [("x-frame-options", "DENY"), ("content-security-policy", "frame-ancestors 'none'"),
+        ("x-content-type-options", "nosniff"), ("referrer-policy", "no-referrer")] {
+        res.headers_mut().insert(name, header::HeaderValue::from_static(value));
+    }
+    res
+}
+
+#[cfg(test)]
+mod request_tests {
+    #[test]
+    fn other_sites_cannot_reach_the_api() {
+        use super::foreign_request as f;
+        assert!(f("/api/search", Some("cross-site")) && f("/auth/thingiverse", Some("same-site")));
+        assert!(!f("/api/search", Some("same-origin")) && !f("/api/search", None));
+        assert!(!f("/callback", Some("cross-site")) && !f("/", Some("cross-site")));
+    }
+}
+
 async fn authorize(State(cfg): State<Shared>, ConnectInfo(peer): ConnectInfo<SocketAddr>, mut req: Request, next: Next) -> Response {
     let (accounts, guest_search, hosts, account) = {
         let c = cfg.lock().await;
@@ -66,7 +93,21 @@ async fn authorize(State(cfg): State<Shared>, ConnectInfo(peer): ConnectInfo<Soc
     if !(host_ok && origin_ok) {
         return (StatusCode::FORBIDDEN, "forbidden").into_response();
     }
+    if foreign_request(req.uri().path(), req.headers().get("sec-fetch-site").and_then(|v| v.to_str().ok())) {
+        return (StatusCode::FORBIDDEN, "request from another site refused").into_response();
+    }
     let local = net::is_local_peer(peer.ip(), net::specific_bind_ip());
+    // Programs: an API key instead of a session, for the search and MCP only. `/mcp` accepts nothing else.
+    let path = req.uri().path();
+    let bearer = req.headers().get(header::AUTHORIZATION).and_then(|h| h.to_str().ok()).and_then(|h| h.strip_prefix("Bearer "));
+    if path == "/mcp" || (path == "/api/search" && bearer.is_some()) {
+        let identity = match bearer { Some(k) => crate::api::identify(&*cfg.lock().await, k), None => None };
+        let Some(identity) = identity else {
+            return (StatusCode::UNAUTHORIZED, "a valid PrintSearch API key is required").into_response();
+        };
+        req.extensions_mut().insert(Who { identity, local, ip: peer.ip() });
+        return next.run(req).await;
+    }
     let identity = match account {
         Some((username, role)) => Identity::Account { username, role },
         None if !accounts && local => Identity::Owner,
@@ -105,8 +146,10 @@ pub async fn run(listener: std::net::TcpListener, open_browser: bool, mut rebind
     let state: Shared = Arc::new(Mutex::new(cfg));
     let app = Router::new()
         .route("/", get(index))
-        .route("/icons/:name", get(icon))
+        .route("/icons/{name}", get(icon))
         .route("/api/search", get(search))
+        .route("/api/apikey", get(crate::api::key_get).post(crate::api::key_post))
+        .route("/mcp", post(crate::api::mcp))
         .route("/api/status", get(status))
         .route("/api/login", post(login))
         .route("/api/logout", post(logout))
@@ -140,6 +183,7 @@ pub async fn run(listener: std::net::TcpListener, open_browser: bool, mut rebind
         .route("/callback", get(callback))
         .layer(DefaultBodyLimit::max(64 * 1024)) // no request from the interface needs more
         .layer(middleware::from_fn_with_state(state.clone(), authorize))
+        .layer(axum::middleware::from_fn(secure_headers))
         .with_state(state);
     listener.set_nonblocking(true)?;
     let listener = tokio::net::TcpListener::from_std(listener)?;
@@ -163,7 +207,7 @@ pub async fn run(listener: std::net::TcpListener, open_browser: bool, mut rebind
 }
 
 /// Where this person's files are (the computer's data folder for its owner, a folder of their own for an account).
-fn store_of(who: &Who) -> Result<Store, (StatusCode, String)> {
+pub(crate) fn store_of(who: &Who) -> Result<Store, (StatusCode, String)> {
     match &who.identity {
         Identity::Owner => Store::host().map_err(err),
         Identity::Account { username, .. } => Store::user(username).map_err(err),
@@ -172,7 +216,7 @@ fn store_of(who: &Who) -> Result<Store, (StatusCode, String)> {
 }
 
 /// The configuration as this person sees it: their own connections to the sites (the owner's are the computer's).
-async fn view_of(cfg: &Shared, who: &Who) -> Result<Config, (StatusCode, String)> {
+pub(crate) async fn view_of(cfg: &Shared, who: &Who) -> Result<Config, (StatusCode, String)> {
     let global = cfg.lock().await.clone();
     match &who.identity {
         Identity::Owner => Ok(global),

@@ -120,6 +120,8 @@ pub enum Cmd {
     },
     /// Show the version, browser, connections and log location
     Status,
+    /// MCP server on standard input/output, for AI applications (needs PRINTSEARCH_API_KEY and a running PrintSearch)
+    Mcp,
     /// Close the running PrintSearch
     Quit,
 }
@@ -607,6 +609,7 @@ pub async fn execute(cmd: Cmd, ctx: &Ctx, out: &mut String) -> Result<()> {
                 writeln!(out, "Running: {}", if up { "yes" } else { "no" })?;
             }
         }
+        Cmd::Mcp => bail!("`printsearch mcp` is started by your MCP client, not from the console"),
         Cmd::Quit => {
             if ctx.in_app {
                 crate::app::request_quit();

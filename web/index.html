@@ -5,9 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PrintSearch</title>
 <style>
-:root{--bg:#f6f7f9;--card:#fff;--text:#1b1f24;--muted:#6a7480;--line:#e2e6ea;--accent:#2f6fed;--ok:#1f9d55;--bad:#d64545;--heart:#e0245e;
+:root{--bg:#f6f7f9;--card:#fff;--text:#1b1f24;--muted:#6a7480;--line:#e2e6ea;--accent:#2f6fed;--on-accent:#fff;--ok:#1f9d55;--bad:#d64545;--heart:#e0245e;
 --tv:#248bcc;--pr:#f96831;--mw:#00ae42;--ease:cubic-bezier(.2,.8,.2,1)}
-@media(prefers-color-scheme:dark){:root{--bg:#14171a;--card:#1d2125;--text:#e8ebee;--muted:#9099a3;--line:#2b3138;--accent:#6b9bff}}
+:root{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark;--bg:#14171a;--card:#1d2125;--text:#e8ebee;--muted:#9099a3;--line:#2b3138;--accent:#6b9bff}
 *{box-sizing:border-box}
 body{margin:0;font:15px/1.45 system-ui,sans-serif;background:var(--bg);color:var(--text)}
 
@@ -33,11 +34,11 @@ button{padding:8px 14px;border:1px solid var(--line);border-radius:10px;backgrou
   font-size:14px;transition:transform .15s,box-shadow .2s,background-color .2s,border-color .2s,color .2s}
 button:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 4px 12px rgba(0,0,0,.1)}
 button:active:not(:disabled){transform:scale(.96)}
-button.primary{background:var(--accent);border-color:var(--accent);color:#fff;padding:10px 18px}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent);padding:10px 18px}
 body.hero button.primary{padding:16px 24px;font-size:16px;border-radius:16px}
 button:disabled{opacity:.6;cursor:default}
 button.loading::after{content:'';display:inline-block;width:12px;height:12px;margin-left:8px;vertical-align:-2px;
-  border:2px solid #fff6;border-top-color:#fff;border-radius:50%;animation:rot .7s linear infinite}
+  border:2px solid color-mix(in srgb,var(--on-accent) 40%,transparent);border-top-color:var(--on-accent);border-radius:50%;animation:rot .7s linear infinite}
 .filters{display:flex;gap:14px;flex-wrap:wrap;margin-top:10px;align-items:center;color:var(--muted);font-size:13px}
 body.hero .filters{justify-content:center}
 .filters.extra{animation:fade .6s .1s backwards}
@@ -69,14 +70,39 @@ body.hero main{display:none}
 .modes{display:flex;justify-content:center;margin:0 0 12px}
 .modes .seg{display:inline-flex;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--card)}
 .modes button{border:0;border-radius:0;padding:6px 14px;font-size:13px;background:transparent;color:var(--muted)}
-.modes button.on{background:var(--accent);color:#fff}
+.modes button.on{background:var(--accent);color:var(--on-accent)}
 .modes button:hover:not(:disabled){transform:none;box-shadow:none}
 body.hero .modes{margin-bottom:16px}
 body.hero .modes button{padding:8px 18px;font-size:14px}
 .sites{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+body.hero .sites{flex:0 0 100%;justify-content:center}
+/* wide screens: every site on one line, even if it is a little wider than the search bar */
+@media(min-width:820px){.sites{flex-wrap:nowrap;gap:8px}}
 .site-opt{display:inline-flex;align-items:center;gap:4px;cursor:pointer;color:var(--text)}
 .site-opt .sico{margin:0 2px 0 0;vertical-align:0}
 .badge .sico{margin-right:7px;vertical-align:0}
+.sharebtn svg{display:block}
+/* switches: every checkbox, except the hidden one inside a site chip */
+input[type=checkbox]{appearance:none;-webkit-appearance:none;flex:none;position:relative;width:36px;height:20px;margin:0 6px 0 0;border-radius:99px;background:color-mix(in srgb,var(--muted) 40%,transparent);cursor:pointer;vertical-align:middle;transition:background-color .2s}
+input[type=checkbox]::before{content:'';position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .2s}
+input[type=checkbox]:checked{background:var(--accent)}
+input[type=checkbox]:checked::before{transform:translateX(16px);background:var(--on-accent)}
+input[type=checkbox]:disabled{opacity:.5;cursor:default}
+body.nosocial .likebtn,body.nosocial .colbtn{display:none}
+#toTop{position:fixed;right:18px;bottom:18px;z-index:15;width:44px;height:44px;padding:0;border-radius:50%;font-size:20px}
+#toTop[hidden]{display:none}
+.keybox{font:12px ui-monospace,Menlo,Consolas,monospace;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;overflow:auto;white-space:pre;user-select:all}
+/* site chips: the checkbox stays for keyboard and screen readers, the outline shows the choice */
+.chip{position:relative;cursor:pointer;color:var(--text);font-size:14px}
+.chip input{position:absolute;opacity:0;width:1px;height:1px}
+.chip span{display:inline-flex;align-items:center;gap:8px;padding:6px 14px 6px 8px;border:2px solid var(--line);border-radius:999px;background:var(--card);opacity:.65;transition:border-color .2s,background-color .2s,opacity .2s}
+.chip span .sico{margin:0}
+.chip:hover span{opacity:1}
+.chip input:checked+span{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,var(--card));opacity:1}
+.chip input:focus-visible+span{outline:2px solid var(--text);outline-offset:2px}
+.swatch{width:28px;height:28px;padding:0;border-radius:50%;border:2px solid var(--card);box-shadow:0 0 0 1px var(--line)}
+.swatch[aria-pressed=true],.swatch[aria-pressed=true]:hover:not(:disabled){box-shadow:0 0 0 3px var(--text)}
+#accentPick{width:40px;height:30px;padding:2px;border:1px solid var(--line);border-radius:8px;background:var(--card);cursor:pointer}
 .title{font-weight:600;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .meta{color:var(--muted);font-size:13px}
 .price{font-size:12px;font-weight:600}
@@ -187,7 +213,7 @@ body.view-library .gear,body.view-library .stage,body.view-library main{display:
 .libtabs{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}
 .libtab{display:inline-flex;gap:8px;align-items:center;border-radius:99px;padding:6px 14px;max-width:100%}
 .libtab .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:260px}
-.libtab.active{background:var(--accent);border-color:var(--accent);color:#fff}
+.libtab.active{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 .libtab .n{opacity:.75;font-size:12px}
 .libbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 14px}
 .libbar .cname{font-size:18px;font-weight:600;margin-right:auto;overflow-wrap:anywhere}
@@ -287,11 +313,26 @@ body.locked #settings,body.locked #advanced,body.locked #consoleView{visibility:
       <div class="srow" style="margin-top:12px">
         <label><span data-i18n="language"></span> <select id="langSel"><option value="en">English</option><option value="fr">Français</option><option value="de">Deutsch</option></select></label>
       </div>
+      <div class="srow" style="margin-top:14px" role="group" aria-labelledby="accentTitle">
+        <span id="accentTitle" data-i18n="accentLabel"></span>
+        <span id="swatches" style="display:inline-flex;gap:10px;flex-wrap:wrap"></span>
+        <input type="color" id="accentPick">
+      </div>
+      <div class="srow" style="margin-top:14px">
+        <label><span data-i18n="themeLabel"></span> <select id="themeSel"><option value="system" data-i18n="themeSystem"></option><option value="light" data-i18n="themeLight"></option><option value="dark" data-i18n="themeDark"></option></select></label>
+      </div>
       <div class="srow" style="margin-top:14px">
         <label class="site-opt"><input type="checkbox" id="histOn"> <span data-i18n="historyLabel"></span></label>
         <button type="button" id="clearHist" data-i18n="clearHistory"></button>
       </div>
-      <p class="hint" style="margin-bottom:0" data-i18n="historyHint"></p>
+      <p class="hint" data-i18n="historyHint"></p>
+      <div class="srow"><label class="site-opt"><input type="checkbox" id="hideSocial"> <span data-i18n="hideSocial"></span></label></div>
+    </div>
+    <div class="scard" data-need="person" id="apiCard">
+      <div class="shead"><strong data-i18n="apiTitle"></strong></div>
+      <p class="hint" data-i18n="apiHint"></p>
+      <div class="srow"><button type="button" id="keyNew" data-i18n="apiCreate"></button><button type="button" id="keyDel" data-i18n="apiRevoke"></button></div>
+      <div id="keyOut"></div>
     </div>
     <div class="scard" data-need="admin">
       <div class="shead"><strong data-i18n="browserTitle"></strong><span class="state" id="browserState"></span></div>
@@ -520,6 +561,9 @@ const I18N = {
     settingsIntro:"Tokens are stored on this computer only, in the application's configuration folder. Language and history are stored in this browser.",
     general:"General",
     language:"Language",
+    accentLabel:"Main colour",
+    accentDefault:"Blue (default)",
+    accentCustom:"Custom colour",
     historyLabel:"Search history",
     historyHint:"Shows your recent searches under the search bar. Turning it off stops recording and hides them; use “Clear history” to delete them.",
     clearHistory:"Clear history",
@@ -544,6 +588,22 @@ const I18N = {
     paidP:"💰 Paid ({p})",
     toastLiked:"Liked ✓",
     toastAdded:"Added ✓",
+    share:"Share",
+    toTop:"Back to top",
+    hideSocial:"Hide the “Like” and online “Collection” buttons",
+    apiTitle:"API key and MCP",
+    apiHint:"A key lets your programs and AI applications search with PrintSearch and read your favorites. It gives no other access. Creating a new one replaces the old one.",
+    apiCreate:"Create a key",
+    apiRevoke:"Revoke",
+    apiOnce:"Copy this key now: it will not be shown again.",
+    apiMcp:"MCP: HTTP address {url} (header “Authorization: Bearer <key>”), or this configuration:",
+    apiCopy:"Copy the key",
+    apiCopied:"Key copied ✓",
+    linkCopied:"Link copied ✓",
+    themeLabel:"Theme",
+    themeSystem:"Follow the system",
+    themeLight:"Light",
+    themeDark:"Dark",
     gateGuest:"Continue without signing in",
     userSignIn:"Sign in",
     accTitle:"Accounts",
@@ -762,6 +822,9 @@ const I18N = {
     settingsIntro:"Les jetons restent enregistrés sur cet ordinateur uniquement, dans le dossier de configuration de l'application. La langue et l'historique sont enregistrés dans ce navigateur.",
     general:"Général",
     language:"Langue",
+    accentLabel:"Couleur principale",
+    accentDefault:"Bleu (par défaut)",
+    accentCustom:"Couleur personnalisée",
     historyLabel:"Historique de recherche",
     historyHint:"Affiche vos recherches récentes sous la barre de recherche. Le désactiver arrête l'enregistrement et les masque ; utilisez « Effacer l'historique » pour les supprimer.",
     clearHistory:"Effacer l'historique",
@@ -786,6 +849,22 @@ const I18N = {
     paidP:"💰 Payant ({p})",
     toastLiked:"Liké ✓",
     toastAdded:"Ajouté ✓",
+    share:"Partager",
+    toTop:"Remonter en haut",
+    hideSocial:"Masquer les boutons « Like » et « Collection » en ligne",
+    apiTitle:"Clé API et MCP",
+    apiHint:"Une clé permet à vos programmes et applications d’IA de chercher avec PrintSearch et de lire vos favoris. Elle ne donne aucun autre accès. Une nouvelle clé remplace l’ancienne.",
+    apiCreate:"Créer une clé",
+    apiRevoke:"Révoquer",
+    apiOnce:"Copiez cette clé maintenant : elle ne sera plus affichée.",
+    apiMcp:"MCP : adresse HTTP {url} (en-tête « Authorization: Bearer <clé> »), ou cette configuration :",
+    apiCopy:"Copier la clé",
+    apiCopied:"Clé copiée ✓",
+    linkCopied:"Lien copié ✓",
+    themeLabel:"Fond",
+    themeSystem:"Suivre le système",
+    themeLight:"Clair",
+    themeDark:"Sombre",
     gateGuest:"Continuer sans me connecter",
     userSignIn:"Se connecter",
     accTitle:"Comptes",
@@ -1004,6 +1083,9 @@ const I18N = {
     settingsIntro:"Tokens werden nur auf diesem Computer gespeichert, im Konfigurationsordner der Anwendung. Sprache und Verlauf werden in diesem Browser gespeichert.",
     general:"Allgemein",
     language:"Sprache",
+    accentLabel:"Hauptfarbe",
+    accentDefault:"Blau (Standard)",
+    accentCustom:"Eigene Farbe",
     historyLabel:"Suchverlauf",
     historyHint:"Zeigt deine letzten Suchen unter der Suchleiste an. Wenn du ihn ausschaltest, wird nichts mehr gespeichert und der Verlauf ausgeblendet; mit „Verlauf löschen“ entfernst du ihn.",
     clearHistory:"Verlauf löschen",
@@ -1030,6 +1112,22 @@ const I18N = {
     paidP:"💰 Kostenpflichtig ({p})",
     toastLiked:"Geliked ✓",
     toastAdded:"Hinzugefügt ✓",
+    share:"Teilen",
+    toTop:"Nach oben",
+    hideSocial:"„Like“- und Online-„Sammlung“-Schaltflächen ausblenden",
+    apiTitle:"API-Schlüssel und MCP",
+    apiHint:"Mit einem Schlüssel können Programme und KI-Anwendungen mit PrintSearch suchen und Ihre Favoriten lesen. Sonst gewährt er nichts. Ein neuer ersetzt den alten.",
+    apiCreate:"Schlüssel erstellen",
+    apiRevoke:"Widerrufen",
+    apiOnce:"Kopieren Sie den Schlüssel jetzt: Er wird nicht erneut angezeigt.",
+    apiMcp:"MCP: HTTP-Adresse {url} (Header „Authorization: Bearer <Schlüssel>“) oder diese Konfiguration:",
+    apiCopy:"Schlüssel kopieren",
+    apiCopied:"Schlüssel kopiert ✓",
+    linkCopied:"Link kopiert ✓",
+    themeLabel:"Design",
+    themeSystem:"Wie das System",
+    themeLight:"Hell",
+    themeDark:"Dunkel",
     gateGuest:"Ohne Anmeldung fortfahren",
     userSignIn:"Anmelden",
     accTitle:"Konten",
@@ -1224,6 +1322,8 @@ const I18N = {
 let lang = store.get('lang', 'en'); if(!I18N[lang]) lang = 'en';          // English by default
 let mode = store.get('mode', 'print') === 'laser' ? 'laser' : 'print';   // search mode: 3D printing models or laser cutting files
 let historyOn = store.get('historyOn', true);
+const offStored = store.get('sitesOff', []);
+const sitesOff = new Set(Array.isArray(offStored) ? offStored : []);   // sites the person has unticked
 let searchHistory = [];                      // loaded from the server for a signed-in person (see loadProfile)
 let shown = [], statusKey = null, statusVars = {}, histIdx = -1;
 let updateAuto = store.get('updateAuto', true), lastUpdate = null, bannerShown = false;
@@ -1321,8 +1421,12 @@ function buildSiteFilters(){
   const box = $('#filters'); box.replaceChildren();
   for(const key of mode === 'laser' ? LASER_SITES : PRINT_SITES){
     const label = SITES[key];
-    const cb = el('input',{type:'checkbox',value:key}); cb.checked = true;
-    box.append(el('label',{class:'site-opt'}, cb, siteIcon(key), label));
+    const cb = el('input',{type:'checkbox',value:key}); cb.checked = !sitesOff.has(key);
+    cb.addEventListener('change', () => {             // remembered across modes and visits
+      if(cb.checked) sitesOff.delete(key); else sitesOff.add(key);
+      store.set('sitesOff', [...sitesOff]);
+    });
+    box.append(el('label',{class:'chip'}, cb, el('span',{}, siteIcon(key), label)));
   }
 }
 
@@ -1348,6 +1452,7 @@ async function renderSettings(){
   if(adminHere()) renderBrowser();
   try{ connected = await api('/api/status'); }catch(e){ toast(e.message); return; }
   oauthOk = !!connected.thingiverse_oauth;
+  applySocial();
   $('#appVersion').textContent = tr('updateVersion',{v: connected.version || ''});
   const box = $('#siteSettings'); box.replaceChildren();
   Object.entries(SITES).filter(([k]) => CONNECTABLE.includes(k)).forEach(([key,label],idx)=>{
@@ -1403,7 +1508,7 @@ function applyView(){
   if(locked){ if(needsSignIn()) openLoginGate(); return; }       // pending: loadSession() calls applyView again
   if((inAdvanced || inConsole) && !adminHere()){ location.hash = 'parametres'; return; }   // administration: administrators, on this computer
   if(inConsole) openConsole();
-  if(inSettings){ $('#langSel').value = lang; $('#histOn').checked = historyOn; $('#updateAuto').checked = updateAuto; renderUpdateInfo(); renderSettings(); renderPeopleCards(); applyRoles(); }
+  if(inSettings){ $('#keyOut').replaceChildren(); renderApiKey(); renderAccent(); $('#langSel').value = lang; $('#histOn').checked = historyOn; $('#updateAuto').checked = updateAuto; renderUpdateInfo(); renderSettings(); renderPeopleCards(); applyRoles(); }
 }
 window.addEventListener('hashchange', applyView);
 $('#gear').addEventListener('click', () => { location.hash = 'parametres'; });
@@ -1640,6 +1745,7 @@ async function afterSession(){
   await loadLibrary(); await loadProfile();
   nodeCache.clear(); if(pages.length) renderGrid(0);
   renderUserBtn(); applyRoles(); renderHist(); refreshLibUi();
+  api('/api/status').then(s => { connected = s; applySocial(); }).catch(() => { connected = {}; applySocial(); });
 }
 
 // Parts of the settings page that only some people see
@@ -1922,21 +2028,78 @@ function card(m, i, inCollection){
     catch(e){ b.classList.add('shake'); setTimeout(()=>b.classList.remove('shake'),400); toast(e.message); }
   }});
   paintLike(likeBtn);
-  const colBtn = el('button',{onclick:async ()=>{
+  const colBtn = el('button',{class:'colbtn',onclick:async ()=>{
     const c = prompt(tr('promptCollection')); if(!c) return;
     try{ await post('/api/collect',{site:m.site,id:m.id,collection:c}); toast(tr('toastAdded')); }catch(e){ toast(e.message) }
   }},tr('collection'));
+
+  const share = el('button',{type:'button',class:'sharebtn',title:tr('share'),'aria-label':tr('share'),onclick:() => shareModel(m)});
+  share.innerHTML = SHARE_ICON;                         // constant markup, no outside text
 
   const c = el('div',{class:'card'}, wrap, el('div',{class:'body'},
     el('span',{class:'badge'},siteIcon(m.site),SITES[m.site]),
     el('div',{class:'title'},m.title),
     el('div',{class:'meta'},m.author+(stats?(m.author?' · ':'')+stats:'')),
     el('div',{class:'price'}, m.price==null ? '' : m.price>0 ? tr('paidP',{p:m.price}) : tr('free')),
-    el('div',{class:'actions'}, ...[can.like && likeBtn, can.collect && colBtn, libAdd, unCollect,
+    el('div',{class:'actions'}, ...[can.like && likeBtn, can.collect && colBtn, libAdd, unCollect, share,
       el('a',{href:m.url,target:'_blank',rel:'noopener noreferrer'},tr('open'))].filter(Boolean))));
   c.style.setProperty('--i', i % 12);
   c.addEventListener('animationend', ev => { if(ev.target === c) c.classList.add('seen'); });
   return c;
+}
+
+const SHARE_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>';
+async function copyText(text){
+  try{ await navigator.clipboard.writeText(text); return true; }
+  catch(e){                                             // no clipboard API over plain HTTP (network access)
+    const a = el('textarea',{readonly:''}); a.value = text; a.style.position = 'fixed'; a.style.opacity = '0';
+    document.body.append(a); a.select();
+    let ok = false; try{ ok = document.execCommand('copy'); }catch(_){}
+    a.remove(); return ok;
+  }
+}
+
+async function renderApiKey(){
+  try{ const r = await api('/api/apikey'); $('#apiCard').hidden = false; $('#keyDel').disabled = !r.exists; }
+  catch(e){ $('#apiCard').hidden = true; }              // only at the computer running PrintSearch
+}
+async function keyAction(action){
+  try{
+    const {key} = await post('/api/apikey', {action});
+    const config = key && JSON.stringify({mcpServers:{printsearch:{command:'printsearch', args:['mcp'], env:{PRINTSEARCH_API_KEY:key}}}}, null, 2);
+    $('#keyOut').replaceChildren(...(key ? [el('p',{class:'hint'}, tr('apiOnce')), el('div',{class:'keybox'}, key),
+      el('p',{class:'hint'}, tr('apiMcp', {url: location.origin + '/mcp'})), el('div',{class:'keybox'}, config),
+      el('button',{type:'button',onclick:async()=>{ if(await copyText(key)) toast(tr('apiCopied')); }}, tr('apiCopy'))] : []));
+    renderApiKey();
+  }catch(e){ toast(e.message); }
+}
+$('#keyNew').addEventListener('click', () => keyAction('create'));
+$('#keyDel').addEventListener('click', () => keyAction('revoke'));
+
+// Back to the top of long result lists
+const toTop = el('button',{type:'button',id:'toTop',hidden:''}, '↑');
+document.body.append(toTop);
+toTop.addEventListener('click', () => window.scrollTo({top:0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'}));
+window.addEventListener('scroll', () => { toTop.hidden = window.scrollY < 400; toTop.title = toTop.ariaLabel = tr('toTop'); }, {passive:true});
+
+// Like and online collection buttons can be hidden (the local ★ and 📁 stay)
+// Without a choice by the person, they are hidden until an account that can like is connected
+let hideChoice = store.get('hideSocial', null);
+function applySocial(){
+  const hide = typeof hideChoice === 'boolean' ? hideChoice : !(connected.thingiverse || connected.printables);
+  document.body.classList.toggle('nosocial', hide); $('#hideSocial').checked = hide;
+}
+$('#hideSocial').addEventListener('change', e => { hideChoice = e.target.checked; store.set('hideSocial', hideChoice); applySocial(); });
+applySocial();
+
+// Share: the system sheet where the browser has one, otherwise the link is copied
+async function shareModel(m){
+  if(navigator.share){
+    try{ await navigator.share({title:m.title, url:m.url}); return; }
+    catch(e){ if(e.name === 'AbortError') return; }      // closed by the person
+  }
+  const ok = await copyText(m.url);
+  if(ok) toast(tr('linkCopied')); else prompt(tr('share'), m.url);
 }
 
 function showSkeleton(n){
@@ -2085,10 +2248,50 @@ $('#q').addEventListener('keydown', e => {
   else if(e.key === 'Escape'){ $('#hist').hidden = true; }
 });
 
+// Main colour: blue by default, or one chosen by the person (kept by this browser)
+const ACCENTS = ['', '#7c4dff', '#0f8a5f', '#d9600a', '#d63c4a', '#c2338a'];   // '' = default blue
+const darkScheme = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+const isHex = v => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
+const rgb = h => [1,3,5].map(i => parseInt(h.slice(i, i+2), 16));
+const hex = c => '#' + c.map(v => Math.round(v).toString(16).padStart(2,'0')).join('');
+const lum = c => c.map(v => { v /= 255; return v <= .03928 ? v/12.92 : ((v+.055)/1.055)**2.4; })
+  .reduce((s, v, i) => s + v * [.2126,.7152,.0722][i], 0);
+let accent = store.get('accent', ''); if(!isHex(accent)) accent = '';
+let theme = store.get('theme', 'system'); if(theme !== 'light' && theme !== 'dark') theme = 'system';
+const isDark = () => theme === 'system' ? !!(darkScheme && darkScheme.matches) : theme === 'dark';
+function applyAccent(){                                 // theme first: the colour depends on it
+  document.documentElement.dataset.theme = isDark() ? 'dark' : 'light';
+  const root = document.documentElement.style;
+  if(!accent){ root.removeProperty('--accent'); root.removeProperty('--on-accent'); return; }
+  const dark = isDark();
+  let c = rgb(accent);                                  // keep it visible on the page background
+  for(let i = 0; i < 20 && (dark ? lum(c) < .16 : lum(c) > .3); i++)
+    c = c.map(v => dark ? v + (255 - v) * .12 : v * .88);
+  root.setProperty('--accent', hex(c));
+  root.setProperty('--on-accent', 1.05 / (lum(c) + .05) >= 3 ? '#fff' : '#000');
+}
+function renderAccent(){
+  $('#themeSel').value = theme;
+  $('#swatches').replaceChildren(...ACCENTS.map(v => {
+    const name = v || tr('accentDefault');
+    const b = el('button',{type:'button',class:'swatch',title:name,'aria-label':name,'aria-pressed':String(v === accent),
+      onclick:() => { setAccent(v); $('#swatches').children[ACCENTS.indexOf(v)].focus(); }});
+    b.style.background = v || '#2f6fed';
+    return b;
+  }));
+  $('#accentPick').value = accent || '#2f6fed';
+  $('#accentPick').title = $('#accentPick').ariaLabel = tr('accentCustom');
+}
+function setAccent(v){ accent = isHex(v) ? v.toLowerCase() : ''; store.set('accent', accent); applyAccent(); renderAccent(); }
+$('#themeSel').addEventListener('change', e => { theme = e.target.value; store.set('theme', theme); applyAccent(); });
+$('#accentPick').addEventListener('input', e => setAccent(e.target.value));
+if(darkScheme && darkScheme.addEventListener) darkScheme.addEventListener('change', applyAccent);
+applyAccent();
+
 // General settings
 function setLang(v){
   if(!I18N[v]) return;
-  lang = v; store.set('lang', lang); $('#langSel').value = lang; applyLang();
+  lang = v; store.set('lang', lang); $('#langSel').value = lang; applyLang(); renderAccent();
   post('/api/lang', {lang}).catch(() => {});          // remembered by the application for the tray icon menu
 }
 $('#langSel').addEventListener('change', e => setLang(e.target.value));

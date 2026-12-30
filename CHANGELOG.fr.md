@@ -5,6 +5,26 @@
 Les changements notables du projet sont consignés ici.
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le projet utilise le [versionnage sémantique](https://semver.org/lang/fr/).
 
+## [0.6.0] - 2026-12-30
+
+### Ajouté
+- Les boutons Like et Collection en ligne sont masqués par défaut tant qu'aucun compte Thingiverse ou Printables n'est connecté.
+- **Sécurité :** les pages d'autres sites ne peuvent plus appeler l'API ni lancer une connexion Thingiverse, l'interface ne peut plus être encadrée, et les résultats ne gardent que des liens web.
+- **Clé API et serveur MCP** (*Paramètres → Clé API et MCP*) : une clé par personne ouvre `/api/search` et `POST /mcp` (outils `search_models`, `get_library`) ; `printsearch mcp` sert le MCP sur l'entrée/sortie standard.
+- Bouton pour remonter en haut, option pour masquer les boutons Like et Collection en ligne, et interrupteurs à la place des cases à cocher.
+- Le bouton Partager est une icône.
+- Dépendances mises à jour : argon2 0.6, axum 0.8, directories 6, getrandom 0.4, reqwest 0.13 (TLS désormais par rustls avec aws-lc-rs et le vérificateur de certificats du système), tray-icon 0.29, windows-sys 0.101. La compilation demande Rust 1.90 ou plus récent. Les comptes existants gardent leur mot de passe.
+- **Bouton Partager** sur chaque résultat (partage du système, sinon le lien est copié).
+- **Fond** : suivre le système (par défaut), clair ou sombre, dans *Paramètres → Général*.
+- Sur les écrans larges, tous les sites sont sur la même ligne.
+- **Couleur principale.** *Paramètres → Général* propose six couleurs ou une couleur libre (bleu par défaut), mémorisée par le navigateur. Elle n'est pas comprise dans l'export des paramètres.
+
+### Modifié
+- Les sites se choisissent avec des boutons arrondis : un contour coloré indique un site sélectionné, la case à cocher n'est plus affichée.
+
+### Corrigé
+- Les sites décochés le restent après un passage entre les modes 3D et laser ou un rechargement de la page.
+
 ## [0.5.0] - 2026-12-22
 
 ### Ajouté
@@ -133,6 +153,7 @@ Première version.
 - Interface en anglais et en français (anglais par défaut) et historique de recherche désactivable.
 - Packaging : métadonnées `.deb`, lanceur et icône ; compilation Windows. Publié sous licence GPL v3.
 
+[0.6.0]: https://github.com/Print-lab/PrintSearch/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/Print-lab/PrintSearch/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Print-lab/PrintSearch/releases/tag/v0.4.0
 [0.3.5]: https://github.com/Print-lab/PrintSearch/releases/tag/v0.3.5

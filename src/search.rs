@@ -83,7 +83,10 @@ pub async fn search_all(cfg: &Config, sites: &[Site], query: &str, limit: usize,
     // A model without identifier or address cannot be told apart from the others nor opened: ignore it.
     for l in &mut lists {
         let before = l.len();
-        l.retain(|m| !m.id.is_empty() && !m.url.is_empty());
+        // links and pictures come from other sites: web addresses only (no `javascript:` or `data:`)
+                let web = |u: &str| u.starts_with("https://") || u.starts_with("http://");
+                l.retain(|m| !m.id.is_empty() && web(&m.url));
+                l.iter_mut().for_each(|m| m.thumbnail = m.thumbnail.take().filter(|t| web(t)));
         if l.len() != before {
             log_warn!("search: ignored {} result(s) without identifier or address", before - l.len());
         }
