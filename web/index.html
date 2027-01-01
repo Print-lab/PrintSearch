@@ -5,9 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PrintSearch</title>
 <style>
-:root{--bg:#f6f7f9;--card:#fff;--text:#1b1f24;--muted:#6a7480;--line:#e2e6ea;--accent:#2f6fed;--ok:#1f9d55;--bad:#d64545;--heart:#e0245e;
+:root{--bg:#f6f7f9;--card:#fff;--text:#1b1f24;--muted:#6a7480;--line:#e2e6ea;--accent:#2f6fed;--on-accent:#fff;--ok:#1f9d55;--bad:#d64545;--heart:#e0245e;
 --tv:#248bcc;--pr:#f96831;--mw:#00ae42;--ease:cubic-bezier(.2,.8,.2,1)}
-@media(prefers-color-scheme:dark){:root{--bg:#14171a;--card:#1d2125;--text:#e8ebee;--muted:#9099a3;--line:#2b3138;--accent:#6b9bff}}
+:root{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark;--bg:#14171a;--card:#1d2125;--text:#e8ebee;--muted:#9099a3;--line:#2b3138;--accent:#6b9bff}
 *{box-sizing:border-box}
 body{margin:0;font:15px/1.45 system-ui,sans-serif;background:var(--bg);color:var(--text)}
 
@@ -33,11 +34,11 @@ button{padding:8px 14px;border:1px solid var(--line);border-radius:10px;backgrou
   font-size:14px;transition:transform .15s,box-shadow .2s,background-color .2s,border-color .2s,color .2s}
 button:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 4px 12px rgba(0,0,0,.1)}
 button:active:not(:disabled){transform:scale(.96)}
-button.primary{background:var(--accent);border-color:var(--accent);color:#fff;padding:10px 18px}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent);padding:10px 18px}
 body.hero button.primary{padding:16px 24px;font-size:16px;border-radius:16px}
 button:disabled{opacity:.6;cursor:default}
 button.loading::after{content:'';display:inline-block;width:12px;height:12px;margin-left:8px;vertical-align:-2px;
-  border:2px solid #fff6;border-top-color:#fff;border-radius:50%;animation:rot .7s linear infinite}
+  border:2px solid color-mix(in srgb,var(--on-accent) 40%,transparent);border-top-color:var(--on-accent);border-radius:50%;animation:rot .7s linear infinite}
 .filters{display:flex;gap:14px;flex-wrap:wrap;margin-top:10px;align-items:center;color:var(--muted);font-size:13px}
 body.hero .filters{justify-content:center}
 .filters.extra{animation:fade .6s .1s backwards}
@@ -66,10 +67,42 @@ body.hero main{display:none}
 .badge{align-self:flex-start;display:inline-flex;align-items:center;font-size:12px;font-weight:600;padding:3px 11px 3px 4px;border-radius:99px;background:var(--bg);border:1px solid var(--line)}
 .sico{width:22px;height:22px;object-fit:contain;border-radius:6px;vertical-align:-6px;margin-right:6px;flex:none}
 .sico.s-makerworld,.sico.s-thangs{background:#14171a;padding:3px;box-shadow:inset 0 0 0 1px rgba(128,128,128,.4)}
+.modes{display:flex;justify-content:center;margin:0 0 12px}
+.modes .seg{display:inline-flex;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--card)}
+.modes button{border:0;border-radius:0;padding:6px 14px;font-size:13px;background:transparent;color:var(--muted)}
+.modes button.on{background:var(--accent);color:var(--on-accent)}
+.modes button:hover:not(:disabled){transform:none;box-shadow:none}
+body.hero .modes{margin-bottom:16px}
+body.hero .modes button{padding:8px 18px;font-size:14px}
 .sites{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+body.hero .sites{flex:0 0 100%;justify-content:center}
+/* wide screens: every site on one line, even if it is a little wider than the search bar */
+@media(min-width:820px){.sites{flex-wrap:nowrap;gap:8px}}
 .site-opt{display:inline-flex;align-items:center;gap:4px;cursor:pointer;color:var(--text)}
 .site-opt .sico{margin:0 2px 0 0;vertical-align:0}
 .badge .sico{margin-right:7px;vertical-align:0}
+.sharebtn svg{display:block}
+/* switches: every checkbox, except the hidden one inside a site chip */
+input[type=checkbox]{appearance:none;-webkit-appearance:none;flex:none;position:relative;width:36px;height:20px;margin:0 6px 0 0;border-radius:99px;background:color-mix(in srgb,var(--muted) 40%,transparent);cursor:pointer;vertical-align:middle;transition:background-color .2s}
+input[type=checkbox]::before{content:'';position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .2s}
+input[type=checkbox]:checked{background:var(--accent)}
+input[type=checkbox]:checked::before{transform:translateX(16px);background:var(--on-accent)}
+input[type=checkbox]:disabled{opacity:.5;cursor:default}
+body.nosocial .likebtn,body.nosocial .colbtn{display:none}
+#toTop{position:fixed;right:18px;bottom:18px;z-index:15;width:44px;height:44px;padding:0;border-radius:50%;font-size:20px}
+#toTop[hidden]{display:none}
+.keybox{font:12px ui-monospace,Menlo,Consolas,monospace;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;overflow:auto;white-space:pre;user-select:all}
+/* site chips: the checkbox stays for keyboard and screen readers, the outline shows the choice */
+.chip{position:relative;cursor:pointer;color:var(--text);font-size:14px}
+.chip input{position:absolute;opacity:0;width:1px;height:1px}
+.chip span{display:inline-flex;align-items:center;gap:8px;padding:6px 14px 6px 8px;border:2px solid var(--line);border-radius:999px;background:var(--card);opacity:.65;transition:border-color .2s,background-color .2s,opacity .2s}
+.chip span .sico{margin:0}
+.chip:hover span{opacity:1}
+.chip input:checked+span{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,var(--card));opacity:1}
+.chip input:focus-visible+span{outline:2px solid var(--text);outline-offset:2px}
+.swatch{width:28px;height:28px;padding:0;border-radius:50%;border:2px solid var(--card);box-shadow:0 0 0 1px var(--line)}
+.swatch[aria-pressed=true],.swatch[aria-pressed=true]:hover:not(:disabled){box-shadow:0 0 0 3px var(--text)}
+#accentPick{width:40px;height:30px;padding:2px;border:1px solid var(--line);border-radius:8px;background:var(--card);cursor:pointer}
 .title{font-weight:600;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .meta{color:var(--muted);font-size:13px}
 .price{font-size:12px;font-weight:600}
@@ -180,7 +213,7 @@ body.view-library .gear,body.view-library .stage,body.view-library main{display:
 .libtabs{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}
 .libtab{display:inline-flex;gap:8px;align-items:center;border-radius:99px;padding:6px 14px;max-width:100%}
 .libtab .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:260px}
-.libtab.active{background:var(--accent);border-color:var(--accent);color:#fff}
+.libtab.active{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 .libtab .n{opacity:.75;font-size:12px}
 .libbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 14px}
 .libbar .cname{font-size:18px;font-weight:600;margin-right:auto;overflow-wrap:anywhere}
@@ -242,7 +275,11 @@ body.locked #settings,body.locked #advanced,body.locked #consoleView{visibility:
 <header class="stage">
   <div class="stage-inner">
     <h1 class="brand" id="brand">🔎 PrintSearch</h1>
-    <p class="tagline" data-i18n="tagline"></p>
+    <p class="tagline" id="tagline" data-i18n="tagline"></p>
+    <div class="modes"><div class="seg" id="modes" role="group">
+      <button type="button" data-mode="print" data-i18n="modePrint"></button>
+      <button type="button" data-mode="laser" data-i18n="modeLaser"></button>
+    </div></div>
     <form id="f">
       <div class="searchbox">
         <input type="search" id="q" data-i18n-placeholder="placeholder" autofocus autocomplete="off">
@@ -276,11 +313,26 @@ body.locked #settings,body.locked #advanced,body.locked #consoleView{visibility:
       <div class="srow" style="margin-top:12px">
         <label><span data-i18n="language"></span> <select id="langSel"><option value="en">English</option><option value="fr">Français</option><option value="de">Deutsch</option></select></label>
       </div>
+      <div class="srow" style="margin-top:14px" role="group" aria-labelledby="accentTitle">
+        <span id="accentTitle" data-i18n="accentLabel"></span>
+        <span id="swatches" style="display:inline-flex;gap:10px;flex-wrap:wrap"></span>
+        <input type="color" id="accentPick">
+      </div>
+      <div class="srow" style="margin-top:14px">
+        <label><span data-i18n="themeLabel"></span> <select id="themeSel"><option value="system" data-i18n="themeSystem"></option><option value="light" data-i18n="themeLight"></option><option value="dark" data-i18n="themeDark"></option></select></label>
+      </div>
       <div class="srow" style="margin-top:14px">
         <label class="site-opt"><input type="checkbox" id="histOn"> <span data-i18n="historyLabel"></span></label>
         <button type="button" id="clearHist" data-i18n="clearHistory"></button>
       </div>
-      <p class="hint" style="margin-bottom:0" data-i18n="historyHint"></p>
+      <p class="hint" data-i18n="historyHint"></p>
+      <div class="srow"><label class="site-opt"><input type="checkbox" id="hideSocial"> <span data-i18n="hideSocial"></span></label></div>
+    </div>
+    <div class="scard" data-need="person" id="apiCard">
+      <div class="shead"><strong data-i18n="apiTitle"></strong></div>
+      <p class="hint" data-i18n="apiHint"></p>
+      <div class="srow"><button type="button" id="keyNew" data-i18n="apiCreate"></button><button type="button" id="keyDel" data-i18n="apiRevoke"></button></div>
+      <div id="keyOut"></div>
     </div>
     <div class="scard" data-need="admin">
       <div class="shead"><strong data-i18n="browserTitle"></strong><span class="state" id="browserState"></span></div>
@@ -323,7 +375,14 @@ body.locked #settings,body.locked #advanced,body.locked #consoleView{visibility:
       <div class="srow"><label class="site-opt"><input type="checkbox" id="expLib"> <span data-i18n="exportLibrary"></span></label></div>
       <div class="srow"><button type="button" class="primary" id="expBtn" data-i18n="exportBtn"></button></div>
     </div>
-    <div class="scard" id="accountsCard" data-need="admin-network">
+    <div class="scard" id="importCard" data-need="person">
+      <div class="shead"><strong data-i18n="importTitle"></strong></div>
+      <p class="hint" data-i18n="importHint"></p>
+      <div class="srow"><label class="site-opt"><input type="checkbox" id="impTokens" checked> <span data-i18n="importTokens"></span></label></div>
+      <div class="srow"><label class="site-opt"><input type="checkbox" id="impLib" checked> <span data-i18n="importLibrary"></span></label></div>
+      <div class="srow"><button type="button" class="primary" id="impBtn" data-i18n="importBtn"></button><input type="file" id="impFile" accept=".json,application/json" hidden></div>
+    </div>
+    <div class="scard" id="accountsCard" data-need="admin">
       <div class="shead"><strong data-i18n="accTitle"></strong></div>
       <p class="hint" data-i18n="accHint"></p>
       <div id="accList"></div>
@@ -433,7 +492,11 @@ body.locked #settings,body.locked #advanced,body.locked #consoleView{visibility:
 </div>
 <div id="toast"></div>
 <script>
-const SITES = {thingiverse:'Thingiverse', printables:'Printables', makerworld:'MakerWorld', thangs:'Thangs', cults3d:'Cults', myminifactory:'MyMiniFactory'};
+const PRINT_SITES = ['thingiverse','printables','makerworld','thangs','cults3d','myminifactory'];   // 3D printing mode
+const LASER_SITES = ['makerworld-laser','atomm','cults-laser'];                                       // laser cutting / engraving mode
+const SITES = {thingiverse:'Thingiverse', printables:'Printables', makerworld:'MakerWorld', thangs:'Thangs', cults3d:'Cults', myminifactory:'MyMiniFactory',
+  'makerworld-laser':'MakerWorld Laser', atomm:'Atomm', 'cults-laser':'Cults Laser'};
+const ICONS = {'makerworld-laser':'makerworld', 'cults-laser':'cults3d'};                              // the laser sections reuse the site's icon
 const CONNECTABLE = ['thingiverse','printables','makerworld','cults3d','myminifactory'];             // sites where credentials can be saved
 const CAPS = {thingiverse:{like:true, collect:true}, printables:{like:true}};  // actions really available per site
 const $ = s => document.querySelector(s);
@@ -475,6 +538,11 @@ const I18N = {
   en: {
     tagline:"One search for Thingiverse, Printables, MakerWorld, Thangs, Cults and MyMiniFactory",
     placeholder:"Search 3D models (benchy, headphone stand…)",
+    modePrint:"3D printing", modeLaser:"Laser",
+    taglineLaser:"One search for laser cutting and engraving files: MakerWorld, Atomm and Cults",
+    placeholderLaser:"Search laser files (coaster, jewelry box, name sign…)",
+    laserTitle:"Laser mode",
+    laserHint:"Laser mode searches files for laser cutting and engraving (SVG, DXF…) on the MakerWorld \"Laser & Cut Models\" section, on Atomm and on Cults. MakerWorld and Atomm are read with the browser running in the background (a Chromium-based browser is needed) and need no account. Cults uses the same API key as in 3D printing mode, and its laser results are found by adding the words \"laser cut\" to your search, so a few 3D models can slip in. Only the title, picture and link are read; Like and collections are not available, but favorites ★ work.",
     search:"Search",
     price:"Price",
     all:"All",
@@ -493,6 +561,9 @@ const I18N = {
     settingsIntro:"Tokens are stored on this computer only, in the application's configuration folder. Language and history are stored in this browser.",
     general:"General",
     language:"Language",
+    accentLabel:"Main colour",
+    accentDefault:"Blue (default)",
+    accentCustom:"Custom colour",
     historyLabel:"Search history",
     historyHint:"Shows your recent searches under the search bar. Turning it off stops recording and hides them; use “Clear history” to delete them.",
     clearHistory:"Clear history",
@@ -517,6 +588,22 @@ const I18N = {
     paidP:"💰 Paid ({p})",
     toastLiked:"Liked ✓",
     toastAdded:"Added ✓",
+    share:"Share",
+    toTop:"Back to top",
+    hideSocial:"Hide the “Like” and online “Collection” buttons",
+    apiTitle:"API key and MCP",
+    apiHint:"A key lets your programs and AI applications search with PrintSearch and read your favorites. It gives no other access. Creating a new one replaces the old one.",
+    apiCreate:"Create a key",
+    apiRevoke:"Revoke",
+    apiOnce:"Copy this key now: it will not be shown again.",
+    apiMcp:"MCP: HTTP address {url} (header “Authorization: Bearer <key>”), or this configuration:",
+    apiCopy:"Copy the key",
+    apiCopied:"Key copied ✓",
+    linkCopied:"Link copied ✓",
+    themeLabel:"Theme",
+    themeSystem:"Follow the system",
+    themeLight:"Light",
+    themeDark:"Dark",
     gateGuest:"Continue without signing in",
     userSignIn:"Sign in",
     accTitle:"Accounts",
@@ -557,14 +644,6 @@ const I18N = {
     netApplying:"Applying…",
     wzWelcomeTitle:"Welcome to PrintSearch",
     wzWelcomeText:"One search for Thingiverse, Printables, MakerWorld, Thangs, Cults and MyMiniFactory. This short guide takes a minute: it sets up your administrator account and shows where things are.",
-    wzNetworkWarning:"You are creating the first administrator from this local network. The connection is not encrypted (HTTP). Do this only on a trusted home network, never public Wi-Fi.",
-    wzCreateAdminOptIn:"Create the first administrator account on this server (local network, unencrypted HTTP)",
-    wzCreateAdminOptInRequired:"Confirm that you want to create the first administrator account.",
-    wzSignInTitle:"Sign in to continue",
-    wzSignInText:"An administrator account already exists. Sign in with the account given to you by the administrator to continue the guide.",
-    wzSignInButton:"Sign in",
-    wzAdminOnHostTitle:"Administrator setup needed",
-    wzAdminOnHostText:"Accounts exist, but there is no administrator yet. Ask someone at the PrintSearch host to create the administrator account.",
     wzLang:"Language",
     wzNext:"Next",
     wzBack:"Back",
@@ -617,6 +696,15 @@ const I18N = {
     exportLibrary:"Include my favorites and collections",
     exportBtn:"Export (JSON)",
     toastExported:"Settings exported ✓",
+    importTitle:"Import settings",
+    importHint:"Restores a JSON file written by the export above. Connection tokens replace the ones of the same sites; favorites and collections are added to yours (nothing is deleted). Network access, accounts and the search browser are never imported: change them here.",
+    importTokens:"Connection tokens (if the file has them)", importLibrary:"Favorites and collections (if the file has them)",
+    importBtn:"Choose a file…",
+    importConfirm:"Import \"{file}\"?\n\n{lines}",
+    importLineTokens:"Connections: {list}", importLineLib:"Library: {models} new models, {fav} favorites and {cols} collection(s) added, {items} models put in collections",
+    importLineUi:"Interface settings (language, history, updates)",
+    importNothing:"Nothing to import from this file.", importBadFile:"This file is not valid JSON.", importTooBig:"This file is too large to be a settings file.",
+    toastImported:"Settings imported ✓",
     guideReplay:"Show the guide again",
     library:"My library",
     libraryTitle:"My library",
@@ -711,6 +799,11 @@ const I18N = {
   fr: {
     tagline:"Une seule recherche pour Thingiverse, Printables, MakerWorld, Thangs, Cults et MyMiniFactory",
     placeholder:"Rechercher un modèle 3D (benchy, support casque…)",
+    modePrint:"Impression 3D", modeLaser:"Laser",
+    taglineLaser:"Une seule recherche pour les fichiers de découpe et gravure laser : MakerWorld, Atomm et Cults",
+    placeholderLaser:"Rechercher des fichiers laser (dessous de verre, boîte à bijoux, plaque prénom…)",
+    laserTitle:"Mode laser",
+    laserHint:"Le mode laser recherche des fichiers de découpe et de gravure laser (SVG, DXF…) dans la section « Laser & Cut Models » de MakerWorld, sur Atomm et sur Cults. MakerWorld et Atomm sont lus avec le navigateur qui tourne en arrière-plan (un navigateur basé sur Chromium est nécessaire) et ne demandent aucun compte. Cults utilise la même clé d'API que le mode impression 3D ; ses résultats laser sont trouvés en ajoutant les mots « laser cut » à votre recherche, donc quelques modèles 3D peuvent s'y glisser. Seuls le titre, l'image et le lien sont lus ; Like et collections ne sont pas disponibles, mais les favoris ★ fonctionnent.",
     search:"Rechercher",
     price:"Prix",
     all:"Tous",
@@ -729,6 +822,9 @@ const I18N = {
     settingsIntro:"Les jetons restent enregistrés sur cet ordinateur uniquement, dans le dossier de configuration de l'application. La langue et l'historique sont enregistrés dans ce navigateur.",
     general:"Général",
     language:"Langue",
+    accentLabel:"Couleur principale",
+    accentDefault:"Bleu (par défaut)",
+    accentCustom:"Couleur personnalisée",
     historyLabel:"Historique de recherche",
     historyHint:"Affiche vos recherches récentes sous la barre de recherche. Le désactiver arrête l'enregistrement et les masque ; utilisez « Effacer l'historique » pour les supprimer.",
     clearHistory:"Effacer l'historique",
@@ -753,6 +849,22 @@ const I18N = {
     paidP:"💰 Payant ({p})",
     toastLiked:"Liké ✓",
     toastAdded:"Ajouté ✓",
+    share:"Partager",
+    toTop:"Remonter en haut",
+    hideSocial:"Masquer les boutons « Like » et « Collection » en ligne",
+    apiTitle:"Clé API et MCP",
+    apiHint:"Une clé permet à vos programmes et applications d’IA de chercher avec PrintSearch et de lire vos favoris. Elle ne donne aucun autre accès. Une nouvelle clé remplace l’ancienne.",
+    apiCreate:"Créer une clé",
+    apiRevoke:"Révoquer",
+    apiOnce:"Copiez cette clé maintenant : elle ne sera plus affichée.",
+    apiMcp:"MCP : adresse HTTP {url} (en-tête « Authorization: Bearer <clé> »), ou cette configuration :",
+    apiCopy:"Copier la clé",
+    apiCopied:"Clé copiée ✓",
+    linkCopied:"Lien copié ✓",
+    themeLabel:"Fond",
+    themeSystem:"Suivre le système",
+    themeLight:"Clair",
+    themeDark:"Sombre",
     gateGuest:"Continuer sans me connecter",
     userSignIn:"Se connecter",
     accTitle:"Comptes",
@@ -793,14 +905,6 @@ const I18N = {
     netApplying:"Application…",
     wzWelcomeTitle:"Bienvenue dans PrintSearch",
     wzWelcomeText:"Une seule recherche pour Thingiverse, Printables, MakerWorld, Thangs, Cults et MyMiniFactory. Ce petit guide prend une minute : il crée votre compte administrateur et montre où se trouvent les choses.",
-    wzNetworkWarning:"Vous créez le premier compte administrateur depuis le réseau local. La connexion HTTP n'est pas chiffrée. Faites-le uniquement sur un réseau de confiance, jamais sur un Wi-Fi public.",
-    wzCreateAdminOptIn:"Créer le premier compte administrateur de ce serveur (accès réseau local, HTTP non chiffré)",
-    wzCreateAdminOptInRequired:"Confirmez la création du premier compte administrateur.",
-    wzSignInTitle:"Connectez-vous pour continuer",
-    wzSignInText:"Un compte administrateur existe déjà. Connectez-vous avec le compte qui vous a été donné par l'administrateur pour poursuivre le guide.",
-    wzSignInButton:"Se connecter",
-    wzAdminOnHostTitle:"Configuration administrateur requise",
-    wzAdminOnHostText:"Des comptes existent, mais aucun administrateur n'est configuré. Demandez à une personne sur la machine PrintSearch de créer le compte administrateur.",
     wzLang:"Langue",
     wzNext:"Suivant",
     wzBack:"Retour",
@@ -853,6 +957,15 @@ const I18N = {
     exportLibrary:"Inclure mes favoris et mes collections",
     exportBtn:"Exporter (JSON)",
     toastExported:"Paramètres exportés ✓",
+    importTitle:"Importer des paramètres",
+    importHint:"Restaure un fichier JSON écrit par l'export ci-dessus. Les jetons de connexion remplacent ceux des mêmes sites ; les favoris et collections sont ajoutés aux vôtres (rien n'est supprimé). L'accès réseau, les comptes et le navigateur de recherche ne sont jamais importés : modifiez-les ici.",
+    importTokens:"Jetons de connexion (si le fichier en contient)", importLibrary:"Favoris et collections (si le fichier en contient)",
+    importBtn:"Choisir un fichier…",
+    importConfirm:"Importer « {file} » ?\n\n{lines}",
+    importLineTokens:"Connexions : {list}", importLineLib:"Bibliothèque : {models} nouveaux modèles, {fav} favoris et {cols} collection(s) ajoutés, {items} modèles rangés dans des collections",
+    importLineUi:"Réglages de l'interface (langue, historique, mises à jour)",
+    importNothing:"Rien à importer dans ce fichier.", importBadFile:"Ce fichier n'est pas un JSON valide.", importTooBig:"Ce fichier est trop volumineux pour être un fichier de paramètres.",
+    toastImported:"Paramètres importés ✓",
     guideReplay:"Revoir le guide",
     library:"Ma bibliothèque",
     libraryTitle:"Ma bibliothèque",
@@ -947,6 +1060,11 @@ const I18N = {
   de: {
     tagline:"Eine Suche für Thingiverse, Printables, MakerWorld, Thangs, Cults und MyMiniFactory",
     placeholder:"3D-Modelle suchen (Benchy, Kopfhörerständer…)",
+    modePrint:"3D-Druck", modeLaser:"Laser",
+    taglineLaser:"Eine Suche für Laserschneid- und Gravurdateien: MakerWorld, Atomm und Cults",
+    placeholderLaser:"Laserdateien suchen (Untersetzer, Schmuckschatulle, Namensschild…)",
+    laserTitle:"Lasermodus",
+    laserHint:"Der Lasermodus sucht Dateien zum Laserschneiden und Gravieren (SVG, DXF…) im Bereich „Laser & Cut Models“ von MakerWorld, auf Atomm und auf Cults. MakerWorld und Atomm werden mit dem Browser im Hintergrund gelesen (ein Chromium-basierter Browser ist nötig) und brauchen kein Konto. Cults nutzt denselben API-Schlüssel wie der 3D-Druck-Modus; die Laser-Treffer entstehen, indem die Wörter „laser cut“ an deine Suche angehängt werden, daher können einzelne 3D-Modelle dabei sein. Gelesen werden nur Titel, Bild und Link; Like und Sammlungen sind nicht verfügbar, die Favoriten ★ funktionieren aber.",
     search:"Suchen",
     price:"Preis",
     all:"Alle",
@@ -965,6 +1083,9 @@ const I18N = {
     settingsIntro:"Tokens werden nur auf diesem Computer gespeichert, im Konfigurationsordner der Anwendung. Sprache und Verlauf werden in diesem Browser gespeichert.",
     general:"Allgemein",
     language:"Sprache",
+    accentLabel:"Hauptfarbe",
+    accentDefault:"Blau (Standard)",
+    accentCustom:"Eigene Farbe",
     historyLabel:"Suchverlauf",
     historyHint:"Zeigt deine letzten Suchen unter der Suchleiste an. Wenn du ihn ausschaltest, wird nichts mehr gespeichert und der Verlauf ausgeblendet; mit „Verlauf löschen“ entfernst du ihn.",
     clearHistory:"Verlauf löschen",
@@ -991,6 +1112,22 @@ const I18N = {
     paidP:"💰 Kostenpflichtig ({p})",
     toastLiked:"Geliked ✓",
     toastAdded:"Hinzugefügt ✓",
+    share:"Teilen",
+    toTop:"Nach oben",
+    hideSocial:"„Like“- und Online-„Sammlung“-Schaltflächen ausblenden",
+    apiTitle:"API-Schlüssel und MCP",
+    apiHint:"Mit einem Schlüssel können Programme und KI-Anwendungen mit PrintSearch suchen und Ihre Favoriten lesen. Sonst gewährt er nichts. Ein neuer ersetzt den alten.",
+    apiCreate:"Schlüssel erstellen",
+    apiRevoke:"Widerrufen",
+    apiOnce:"Kopieren Sie den Schlüssel jetzt: Er wird nicht erneut angezeigt.",
+    apiMcp:"MCP: HTTP-Adresse {url} (Header „Authorization: Bearer <Schlüssel>“) oder diese Konfiguration:",
+    apiCopy:"Schlüssel kopieren",
+    apiCopied:"Schlüssel kopiert ✓",
+    linkCopied:"Link kopiert ✓",
+    themeLabel:"Design",
+    themeSystem:"Wie das System",
+    themeLight:"Hell",
+    themeDark:"Dunkel",
     gateGuest:"Ohne Anmeldung fortfahren",
     userSignIn:"Anmelden",
     accTitle:"Konten",
@@ -1031,14 +1168,6 @@ const I18N = {
     netApplying:"Wird angewendet…",
     wzWelcomeTitle:"Willkommen bei PrintSearch",
     wzWelcomeText:"Eine Suche für Thingiverse, Printables, MakerWorld, Thangs, Cults und MyMiniFactory. Diese kurze Einführung dauert eine Minute: Sie richtet dein Administratorkonto ein und zeigt, wo alles ist.",
-    wzNetworkWarning:"Du erstellst das erste Administratorkonto über das lokale Netzwerk. Die HTTP-Verbindung ist unverschlüsselt. Nur in einem vertrauenswürdigen Heimnetz verwenden, niemals in öffentlichem WLAN.",
-    wzCreateAdminOptIn:"Das erste Administratorkonto auf diesem Server erstellen (lokales Netzwerk, unverschlüsseltes HTTP)",
-    wzCreateAdminOptInRequired:"Bestätige, dass du das erste Administratorkonto erstellen möchtest.",
-    wzSignInTitle:"Zum Fortfahren anmelden",
-    wzSignInText:"Es gibt bereits ein Administratorkonto. Melde dich mit dem Konto an, das dir der Administrator gegeben hat, um die Einführung fortzusetzen.",
-    wzSignInButton:"Anmelden",
-    wzAdminOnHostTitle:"Administrator-Einrichtung erforderlich",
-    wzAdminOnHostText:"Es gibt Konten, aber noch keinen Administrator. Bitte jemanden am PrintSearch-Host, das Administratorkonto zu erstellen.",
     wzLang:"Sprache",
     wzNext:"Weiter",
     wzBack:"Zurück",
@@ -1091,6 +1220,15 @@ const I18N = {
     exportLibrary:"Meine Favoriten und Sammlungen einschließen",
     exportBtn:"Exportieren (JSON)",
     toastExported:"Einstellungen exportiert ✓",
+    importTitle:"Einstellungen importieren",
+    importHint:"Stellt eine vom Export oben geschriebene JSON-Datei wieder her. Verbindungs-Token ersetzen die der gleichen Seiten; Favoriten und Sammlungen werden zu deinen hinzugefügt (nichts wird gelöscht). Netzwerkzugriff, Konten und Suchbrowser werden nie importiert: ändere sie hier.",
+    importTokens:"Verbindungs-Token (falls in der Datei)", importLibrary:"Favoriten und Sammlungen (falls in der Datei)",
+    importBtn:"Datei auswählen…",
+    importConfirm:"„{file}“ importieren?\n\n{lines}",
+    importLineTokens:"Verbindungen: {list}", importLineLib:"Bibliothek: {models} neue Modelle, {fav} Favoriten und {cols} Sammlung(en) hinzugefügt, {items} Modelle in Sammlungen eingeordnet",
+    importLineUi:"Oberflächeneinstellungen (Sprache, Verlauf, Updates)",
+    importNothing:"In dieser Datei gibt es nichts zu importieren.", importBadFile:"Diese Datei ist kein gültiges JSON.", importTooBig:"Diese Datei ist zu groß für eine Einstellungsdatei.",
+    toastImported:"Einstellungen importiert ✓",
     guideReplay:"Einführung erneut anzeigen",
     library:"Meine Bibliothek",
     libraryTitle:"Meine Bibliothek",
@@ -1182,7 +1320,10 @@ const I18N = {
   }
 };
 let lang = store.get('lang', 'en'); if(!I18N[lang]) lang = 'en';          // English by default
+let mode = store.get('mode', 'print') === 'laser' ? 'laser' : 'print';   // search mode: 3D printing models or laser cutting files
 let historyOn = store.get('historyOn', true);
+const offStored = store.get('sitesOff', []);
+const sitesOff = new Set(Array.isArray(offStored) ? offStored : []);   // sites the person has unticked
 let searchHistory = [];                      // loaded from the server for a signed-in person (see loadProfile)
 let shown = [], statusKey = null, statusVars = {}, histIdx = -1;
 let updateAuto = store.get('updateAuto', true), lastUpdate = null, bannerShown = false;
@@ -1274,13 +1415,18 @@ function useHistory(h){
   clearTimeout(timer); runSearch(true);
 }
 
-const siteIcon = s => el('img',{class:'sico s-'+s,src:`/icons/${s}.svg`,alt:'',width:'22',height:'22'});
+const siteIcon = s => { const i = ICONS[s] || s; return el('img',{class:'sico s-'+i,src:`/icons/${i}.svg`,alt:'',width:'22',height:'22'}); };
 
 function buildSiteFilters(){
   const box = $('#filters'); box.replaceChildren();
-  for(const [key,label] of Object.entries(SITES)){
-    const cb = el('input',{type:'checkbox',value:key}); cb.checked = true;
-    box.append(el('label',{class:'site-opt'}, cb, siteIcon(key), label));
+  for(const key of mode === 'laser' ? LASER_SITES : PRINT_SITES){
+    const label = SITES[key];
+    const cb = el('input',{type:'checkbox',value:key}); cb.checked = !sitesOff.has(key);
+    cb.addEventListener('change', () => {             // remembered across modes and visits
+      if(cb.checked) sitesOff.delete(key); else sitesOff.add(key);
+      store.set('sitesOff', [...sitesOff]);
+    });
+    box.append(el('label',{class:'chip'}, cb, el('span',{}, siteIcon(key), label)));
   }
 }
 
@@ -1306,6 +1452,7 @@ async function renderSettings(){
   if(adminHere()) renderBrowser();
   try{ connected = await api('/api/status'); }catch(e){ toast(e.message); return; }
   oauthOk = !!connected.thingiverse_oauth;
+  applySocial();
   $('#appVersion').textContent = tr('updateVersion',{v: connected.version || ''});
   const box = $('#siteSettings'); box.replaceChildren();
   Object.entries(SITES).filter(([k]) => CONNECTABLE.includes(k)).forEach(([key,label],idx)=>{
@@ -1336,11 +1483,15 @@ async function renderSettings(){
     c.style.setProperty('--i', idx);
     box.append(c);
   });
-  const others = Object.entries(SITES).filter(([k]) => !CONNECTABLE.includes(k));
+  const others = Object.entries(SITES).filter(([k]) => PRINT_SITES.includes(k) && !CONNECTABLE.includes(k));
   box.append(el('div',{class:'scard'},
     el('div',{class:'shead'}, el('strong',{}, tr('searchOnlyTitle'))),
     el('p',{class:'hint'}, tr('searchOnlyHint')),
     el('div',{class:'srow'}, ...others.map(([k,l]) => el('span',{class:'site-opt'}, siteIcon(k), l)))));
+  box.append(el('div',{class:'scard'},
+    el('div',{class:'shead'}, el('strong',{}, tr('laserTitle'))),
+    el('p',{class:'hint'}, tr('laserHint')),
+    el('div',{class:'srow'}, ...LASER_SITES.map(k => el('span',{class:'site-opt'}, siteIcon(k), SITES[k])))));
 }
 
 function applyView(){
@@ -1357,7 +1508,7 @@ function applyView(){
   if(locked){ if(needsSignIn()) openLoginGate(); return; }       // pending: loadSession() calls applyView again
   if((inAdvanced || inConsole) && !adminHere()){ location.hash = 'parametres'; return; }   // administration: administrators, on this computer
   if(inConsole) openConsole();
-  if(inSettings){ $('#langSel').value = lang; $('#histOn').checked = historyOn; $('#updateAuto').checked = updateAuto; renderUpdateInfo(); renderSettings(); renderPeopleCards(); applyRoles(); }
+  if(inSettings){ $('#keyOut').replaceChildren(); renderApiKey(); renderAccent(); $('#langSel').value = lang; $('#histOn').checked = historyOn; $('#updateAuto').checked = updateAuto; renderUpdateInfo(); renderSettings(); renderPeopleCards(); applyRoles(); }
 }
 window.addEventListener('hashchange', applyView);
 $('#gear').addEventListener('click', () => { location.hash = 'parametres'; });
@@ -1594,12 +1745,12 @@ async function afterSession(){
   await loadLibrary(); await loadProfile();
   nodeCache.clear(); if(pages.length) renderGrid(0);
   renderUserBtn(); applyRoles(); renderHist(); refreshLibUi();
+  api('/api/status').then(s => { connected = s; applySocial(); }).catch(() => { connected = {}; applySocial(); });
 }
 
 // Parts of the settings page that only some people see
 function roleOk(need){
   if(need === 'admin') return adminHere();
-  if(need === 'admin-network') return isAdmin();
   if(need === 'person') return signedIn();
   return true;
 }
@@ -1615,9 +1766,6 @@ $('#userBtn').addEventListener('click', () => { if(sess && sess.user) location.h
 
 // Sign-in window: at the start when accounts exist, for the settings, and whenever the server says "login required"
 function openLoginGate(){
-  if(sess && sess.accounts === 0 && sess.admins === 0 && !sess.local){
-    wz.step = 1; renderWizard(); $('#wizard').hidden = false; return;
-  }
   const locked = document.body.classList.contains('locked'), cancel = $('#gateCancel');
   cancel.textContent = tr(locked ? 'admCancel' : 'gateGuest');
   cancel.hidden = !(locked || (sess && sess.guest_ok));
@@ -1628,7 +1776,6 @@ async function submitGate(){
   try{
     await post('/api/admin/login', {username: $('#gateUser').value, password: $('#gatePw').value});
     await loadSession(); closeLoginGate(); await afterSession(); applyView();
-    if(!$('#wizard').hidden){ wz.step = 2; renderWizard(); }
   }catch(e){ $('#gateErr').textContent = e.message; $('#gatePw').select(); }
 }
 function cancelGate(){ closeLoginGate(); if(document.body.classList.contains('locked')) location.hash = ''; }
@@ -1759,14 +1906,41 @@ $('#expBtn').addEventListener('click', async () => {
   }catch(e){ toast(e.message); }
 });
 
+// Import of a settings file (written by the export): check it first, ask, then import
+function applyImportedUi(ui){
+  if(!ui) return;
+  if(ui.language) setLang(ui.language);
+  if(typeof ui.search_history_enabled === 'boolean'){ historyOn = ui.search_history_enabled; store.set('historyOn', historyOn); $('#histOn').checked = historyOn; renderHist(); }
+  if(typeof ui.automatic_update_check === 'boolean'){ updateAuto = ui.automatic_update_check; store.set('updateAuto', updateAuto); $('#updateAuto').checked = updateAuto; }
+}
+$('#impBtn').addEventListener('click', () => $('#impFile').click());
+$('#impFile').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if(!f) return;
+  try{
+    if(f.size > 16 * 1024 * 1024) throw new Error(tr('importTooBig'));
+    let file; try{ file = JSON.parse(await f.text()); }catch(_){ throw new Error(tr('importBadFile')); }
+    const opts = {file, tokens: $('#impTokens').checked, library: $('#impLib').checked};
+    const p = await post('/api/settings/import', {...opts, dry_run: true});     // nothing is changed yet
+    const lines = [];
+    if(p.tokens.length) lines.push(tr('importLineTokens', {list: p.tokens.map(s => SITES[s] || s).join(', ')}));
+    if(p.library) lines.push(tr('importLineLib', {models: p.library.models, fav: p.library.favorites, cols: p.library.collections_created, items: p.library.collection_items}));
+    if(p.ui) lines.push(tr('importLineUi'));
+    const notes = p.notes.map(n => '– ' + n).join('\n');
+    if(!lines.length){ toast(tr('importNothing') + (notes ? ' ' + p.notes[0] : '')); return; }
+    if(!confirm(tr('importConfirm', {file: f.name, lines: lines.map(l => '• ' + l).join('\n') + (notes ? '\n\n' + notes : '')}))) return;
+    const d = await post('/api/settings/import', {...opts, dry_run: false});
+    applyImportedUi(d.ui);
+    toast(tr('toastImported')); renderSettings(); loadLibrary().catch(() => {});
+  }catch(err){ toast(err.message); }
+});
+
 // First-start guide
 const wz = {step: 0, user: '', pw: '', pw2: '', err: '', busy: false};
-const GUIDE_SEEN_KEY = 'guideSeen';
 const WZ_LAST = 3;
 function openWizard(step = 0){ Object.assign(wz, {step, err: '', busy: false}); renderWizard(); $('#wizard').hidden = false; }
 async function finishWizard(){
   try{ await post('/api/admin/setup-done', {}); if(sess) sess.setup_done = true; }catch(e){}
-  store.set(GUIDE_SEEN_KEY, true);
   $('#wizard').hidden = true; applyRoles(); if(location.hash === '') $('#q').focus();
 }
 function wzInput(id, key, type, prop, ac){
@@ -1777,11 +1951,10 @@ function wzInput(id, key, type, prop, ac){
   return el('div',{class:'wfield'}, el('label',{for:id}, tr(key)), input);
 }
 async function wzCreateAccount(){
-  if(sess && sess.lan && sess.admins === 0 && !$('#wzCreateAdmin')?.checked){ wz.err = tr('wzCreateAdminOptInRequired'); renderWizard(); return; }
   const u = wz.user.trim(), m = validateAccount(u, wz.pw, wz.pw2);
   if(m){ wz.err = m; renderWizard(); return; }
   if(wz.busy) return; wz.busy = true;
-  try{ await post('/api/admin/create', {username:u, password:wz.pw, bootstrap_confirmed: !!$('#wzCreateAdmin')?.checked}); await loadSession(); await afterSession(); Object.assign(wz, {pw:'', pw2:'', err:'', step: wz.step + 1}); }
+  try{ await post('/api/admin/create', {username:u, password:wz.pw}); await loadSession(); await afterSession(); Object.assign(wz, {pw:'', pw2:'', err:'', step: wz.step + 1}); }
   catch(e){ wz.err = e.message; }
   wz.busy = false; renderWizard();
 }
@@ -1797,30 +1970,12 @@ function renderWizard(){
     const sel = el('select',{id:'wzLang'}, ...[['en','English'],['fr','Français'],['de','Deutsch']].map(([v, n]) => el('option',{value:v}, n)));
     sel.value = lang; sel.addEventListener('change', () => setLang(sel.value));
     kids = [title('wzWelcomeTitle'), el('p',{}, tr('wzWelcomeText')),
-      ...((sess && !sess.local && sess.admins === 0 && sess.lan) ? [el('p',{class:'werr'}, tr('wzNetworkWarning'))] : []),
       el('div',{class:'wfield'}, el('label',{for:'wzLang'}, tr('wzLang')), sel),
       nav(skip(tr('wzSkipGuide'), finishWizard), btn(tr('wzNext'), go(1), true))];
   }else if(wz.step === 1){
     if(sess && sess.user){
       kids = [title('wzAdminTitle'), el('div',{class:'wsum'}, '✓ ' + tr('wzAdminDone', {user: sess.user})),
         nav(btn(tr('wzBack'), go(-1)), btn(tr('wzNext'), go(1), true))];
-    }else if(sess && sess.accounts > 0){
-      kids = [title('wzSignInTitle'), el('p',{}, tr('wzSignInText')),
-        el('p',{class:'werr',role:'alert'}, wz.err),
-        nav(btn(tr('wzBack'), go(-1)), btn(tr('wzSignInButton'), () => { $('#wizard').hidden = true; openLoginGate(); }, true))];
-    }else if(sess && !sess.local && !sess.lan){
-      kids = [title('wzAdminOnHostTitle'), el('p',{}, tr('wzAdminOnHostText')),
-        nav(btn(tr('wzBack'), go(-1)), skip(tr('wzSkipStep'), go(1)))];
-    }else if(sess && sess.lan && sess.admins === 0){
-      const show = el('input',{type:'checkbox',id:'wzShow'});
-      show.addEventListener('change', () => document.querySelectorAll('#wzPw,#wzPw2').forEach(i => { i.type = show.checked ? 'text' : 'password'; }));
-      kids = [title('wzAdminTitle'), el('p',{}, tr('wzAdminText')),
-        el('label',{class:'site-opt'}, el('input',{type:'checkbox',id:'wzCreateAdmin'}), ' ', tr('wzCreateAdminOptIn')),
-        wzInput('wzUser', 'wzUsername', 'text', 'user', 'username'), wzInput('wzPw', 'wzPassword', 'password', 'pw', 'new-password'), wzInput('wzPw2', 'wzConfirm', 'password', 'pw2', 'new-password'),
-        el('label',{class:'site-opt'}, show, ' ', tr('wzShowPw')), el('p',{class:'werr',role:'alert'}, wz.err),
-        nav(btn(tr('wzBack'), go(-1)), skip(tr('wzSkipStep'), go(1)), btn(tr('wzCreate'), wzCreateAccount, true))];
-      $('#wzCreate').disabled = !$('#wzCreateAdmin').checked;
-      $('#wzCreateAdmin').addEventListener('change', () => { $('#wzCreate').disabled = !$('#wzCreateAdmin').checked; });
     }else{
       const show = el('input',{type:'checkbox',id:'wzShow'});
       show.addEventListener('change', () => document.querySelectorAll('#wzPw,#wzPw2').forEach(i => { i.type = show.checked ? 'text' : 'password'; }));
@@ -1840,7 +1995,7 @@ function renderWizard(){
   $('#wzBody').replaceChildren(...kids);
   if(wz.step === 1){ const f = $('#wzUser') || null; if(f && !wz.user) f.focus(); }
 }
-$('#guideBtn').addEventListener('click', () => { store.set(GUIDE_SEEN_KEY, false); location.hash = ''; openWizard(0); });
+$('#guideBtn').addEventListener('click', () => { location.hash = ''; openWizard(0); });
 
 function card(m, i, inCollection){
   const stats = [m.likes!=null?`♥ ${m.likes}`:null, m.downloads!=null?`⬇ ${m.downloads}`:null].filter(Boolean).join('  ');
@@ -1873,21 +2028,78 @@ function card(m, i, inCollection){
     catch(e){ b.classList.add('shake'); setTimeout(()=>b.classList.remove('shake'),400); toast(e.message); }
   }});
   paintLike(likeBtn);
-  const colBtn = el('button',{onclick:async ()=>{
+  const colBtn = el('button',{class:'colbtn',onclick:async ()=>{
     const c = prompt(tr('promptCollection')); if(!c) return;
     try{ await post('/api/collect',{site:m.site,id:m.id,collection:c}); toast(tr('toastAdded')); }catch(e){ toast(e.message) }
   }},tr('collection'));
+
+  const share = el('button',{type:'button',class:'sharebtn',title:tr('share'),'aria-label':tr('share'),onclick:() => shareModel(m)});
+  share.innerHTML = SHARE_ICON;                         // constant markup, no outside text
 
   const c = el('div',{class:'card'}, wrap, el('div',{class:'body'},
     el('span',{class:'badge'},siteIcon(m.site),SITES[m.site]),
     el('div',{class:'title'},m.title),
     el('div',{class:'meta'},m.author+(stats?(m.author?' · ':'')+stats:'')),
     el('div',{class:'price'}, m.price==null ? '' : m.price>0 ? tr('paidP',{p:m.price}) : tr('free')),
-    el('div',{class:'actions'}, ...[can.like && likeBtn, can.collect && colBtn, libAdd, unCollect,
+    el('div',{class:'actions'}, ...[can.like && likeBtn, can.collect && colBtn, libAdd, unCollect, share,
       el('a',{href:m.url,target:'_blank',rel:'noopener noreferrer'},tr('open'))].filter(Boolean))));
   c.style.setProperty('--i', i % 12);
   c.addEventListener('animationend', ev => { if(ev.target === c) c.classList.add('seen'); });
   return c;
+}
+
+const SHARE_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>';
+async function copyText(text){
+  try{ await navigator.clipboard.writeText(text); return true; }
+  catch(e){                                             // no clipboard API over plain HTTP (network access)
+    const a = el('textarea',{readonly:''}); a.value = text; a.style.position = 'fixed'; a.style.opacity = '0';
+    document.body.append(a); a.select();
+    let ok = false; try{ ok = document.execCommand('copy'); }catch(_){}
+    a.remove(); return ok;
+  }
+}
+
+async function renderApiKey(){
+  try{ const r = await api('/api/apikey'); $('#apiCard').hidden = false; $('#keyDel').disabled = !r.exists; }
+  catch(e){ $('#apiCard').hidden = true; }              // only at the computer running PrintSearch
+}
+async function keyAction(action){
+  try{
+    const {key} = await post('/api/apikey', {action});
+    const config = key && JSON.stringify({mcpServers:{printsearch:{command:'printsearch', args:['mcp'], env:{PRINTSEARCH_API_KEY:key}}}}, null, 2);
+    $('#keyOut').replaceChildren(...(key ? [el('p',{class:'hint'}, tr('apiOnce')), el('div',{class:'keybox'}, key),
+      el('p',{class:'hint'}, tr('apiMcp', {url: location.origin + '/mcp'})), el('div',{class:'keybox'}, config),
+      el('button',{type:'button',onclick:async()=>{ if(await copyText(key)) toast(tr('apiCopied')); }}, tr('apiCopy'))] : []));
+    renderApiKey();
+  }catch(e){ toast(e.message); }
+}
+$('#keyNew').addEventListener('click', () => keyAction('create'));
+$('#keyDel').addEventListener('click', () => keyAction('revoke'));
+
+// Back to the top of long result lists
+const toTop = el('button',{type:'button',id:'toTop',hidden:''}, '↑');
+document.body.append(toTop);
+toTop.addEventListener('click', () => window.scrollTo({top:0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'}));
+window.addEventListener('scroll', () => { toTop.hidden = window.scrollY < 400; toTop.title = toTop.ariaLabel = tr('toTop'); }, {passive:true});
+
+// Like and online collection buttons can be hidden (the local ★ and 📁 stay)
+// Without a choice by the person, they are hidden until an account that can like is connected
+let hideChoice = store.get('hideSocial', null);
+function applySocial(){
+  const hide = typeof hideChoice === 'boolean' ? hideChoice : !(connected.thingiverse || connected.printables);
+  document.body.classList.toggle('nosocial', hide); $('#hideSocial').checked = hide;
+}
+$('#hideSocial').addEventListener('change', e => { hideChoice = e.target.checked; store.set('hideSocial', hideChoice); applySocial(); });
+applySocial();
+
+// Share: the system sheet where the browser has one, otherwise the link is copied
+async function shareModel(m){
+  if(navigator.share){
+    try{ await navigator.share({title:m.title, url:m.url}); return; }
+    catch(e){ if(e.name === 'AbortError') return; }      // closed by the person
+  }
+  const ok = await copyText(m.url);
+  if(ok) toast(tr('linkCopied')); else prompt(tr('share'), m.url);
 }
 
 function showSkeleton(n){
@@ -2036,10 +2248,50 @@ $('#q').addEventListener('keydown', e => {
   else if(e.key === 'Escape'){ $('#hist').hidden = true; }
 });
 
+// Main colour: blue by default, or one chosen by the person (kept by this browser)
+const ACCENTS = ['', '#7c4dff', '#0f8a5f', '#d9600a', '#d63c4a', '#c2338a'];   // '' = default blue
+const darkScheme = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+const isHex = v => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
+const rgb = h => [1,3,5].map(i => parseInt(h.slice(i, i+2), 16));
+const hex = c => '#' + c.map(v => Math.round(v).toString(16).padStart(2,'0')).join('');
+const lum = c => c.map(v => { v /= 255; return v <= .03928 ? v/12.92 : ((v+.055)/1.055)**2.4; })
+  .reduce((s, v, i) => s + v * [.2126,.7152,.0722][i], 0);
+let accent = store.get('accent', ''); if(!isHex(accent)) accent = '';
+let theme = store.get('theme', 'system'); if(theme !== 'light' && theme !== 'dark') theme = 'system';
+const isDark = () => theme === 'system' ? !!(darkScheme && darkScheme.matches) : theme === 'dark';
+function applyAccent(){                                 // theme first: the colour depends on it
+  document.documentElement.dataset.theme = isDark() ? 'dark' : 'light';
+  const root = document.documentElement.style;
+  if(!accent){ root.removeProperty('--accent'); root.removeProperty('--on-accent'); return; }
+  const dark = isDark();
+  let c = rgb(accent);                                  // keep it visible on the page background
+  for(let i = 0; i < 20 && (dark ? lum(c) < .16 : lum(c) > .3); i++)
+    c = c.map(v => dark ? v + (255 - v) * .12 : v * .88);
+  root.setProperty('--accent', hex(c));
+  root.setProperty('--on-accent', 1.05 / (lum(c) + .05) >= 3 ? '#fff' : '#000');
+}
+function renderAccent(){
+  $('#themeSel').value = theme;
+  $('#swatches').replaceChildren(...ACCENTS.map(v => {
+    const name = v || tr('accentDefault');
+    const b = el('button',{type:'button',class:'swatch',title:name,'aria-label':name,'aria-pressed':String(v === accent),
+      onclick:() => { setAccent(v); $('#swatches').children[ACCENTS.indexOf(v)].focus(); }});
+    b.style.background = v || '#2f6fed';
+    return b;
+  }));
+  $('#accentPick').value = accent || '#2f6fed';
+  $('#accentPick').title = $('#accentPick').ariaLabel = tr('accentCustom');
+}
+function setAccent(v){ accent = isHex(v) ? v.toLowerCase() : ''; store.set('accent', accent); applyAccent(); renderAccent(); }
+$('#themeSel').addEventListener('change', e => { theme = e.target.value; store.set('theme', theme); applyAccent(); });
+$('#accentPick').addEventListener('input', e => setAccent(e.target.value));
+if(darkScheme && darkScheme.addEventListener) darkScheme.addEventListener('change', applyAccent);
+applyAccent();
+
 // General settings
 function setLang(v){
   if(!I18N[v]) return;
-  lang = v; store.set('lang', lang); $('#langSel').value = lang; applyLang();
+  lang = v; store.set('lang', lang); $('#langSel').value = lang; applyLang(); renderAccent();
   post('/api/lang', {lang}).catch(() => {});          // remembered by the application for the tray icon menu
 }
 $('#langSel').addEventListener('change', e => setLang(e.target.value));
@@ -2055,14 +2307,29 @@ $('#browserSave').addEventListener('click', async () => {
   try{ await post('/api/browser', {choice: v}); toast(tr('browserSaved')); renderBrowser(); }catch(e){ toast(e.message); }
 });
 
-applyLang();
+// 3D printing / laser cutting mode: a different set of sites, a different text for the search bar
+function applyMode(){
+  const laser = mode === 'laser';
+  $('#tagline').dataset.i18n = laser ? 'taglineLaser' : 'tagline';
+  $('#q').dataset.i18nPlaceholder = laser ? 'placeholderLaser' : 'placeholder';
+  document.querySelectorAll('#modes button').forEach(b => b.classList.toggle('on', b.dataset.mode === mode));
+  buildSiteFilters();
+  applyLang();
+}
+$('#modes').addEventListener('click', e => {
+  const b = e.target.closest('button[data-mode]');
+  if(!b || b.dataset.mode === mode) return;
+  mode = b.dataset.mode; store.set('mode', mode);
+  applyMode();
+  autoSearch(0);                                      // same words, other sites (only when something was already typed)
+});
+applyMode();
 post('/api/lang', {lang}).catch(() => {});   // the application thus knows the language from the very first launch
-buildSiteFilters();
 applyView();
 loadSession().then(async () => {
   await afterSession();
   applyView();
-  if(sess && sess.accounts === 0 && sess.admins === 0 && !sess.setup_done && !store.get(GUIDE_SEEN_KEY, false)) openWizard();
+  if(sess && sess.local && sess.accounts === 0 && !sess.setup_done) openWizard();
   else if(needsSignIn()) openLoginGate();
 });
 renderHist();

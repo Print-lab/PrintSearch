@@ -309,14 +309,13 @@ mod tests {
     fn local_peers() {
         let lan: IpAddr = "192.168.1.10".parse().unwrap();
         let other: IpAddr = "192.168.1.77".parse().unwrap();
-        let gateway: IpAddr = "172.30.0.1".parse().unwrap();
         assert!(is_local_peer("127.0.0.1".parse().unwrap(), None, &[]));
         assert!(is_local_peer("::1".parse().unwrap(), None, &[]));
         assert!(is_local_peer("::ffff:127.0.0.1".parse().unwrap(), None, &[]));
         assert!(!is_local_peer(other, None, &[]));
         assert!(is_local_peer(lan, Some(lan), &[])); // this machine reaching itself through its own LAN address
         assert!(!is_local_peer(other, Some(lan), &[]));
-        assert!(is_local_peer(gateway, None, &[gateway])); // trusted Docker bridge gateway
-        assert!(!is_local_peer(other, None, &[gateway]));
+        assert!(is_local_peer(other, None, &[other])); // explicitly trusted Docker bridge peer
+        assert!(!is_local_peer(other, None, &[lan]));
     }
 }

@@ -3,11 +3,13 @@
 
 mod access;
 mod admin;
+mod api;
 mod app;
 mod browser;
 mod commands;
 mod config;
 mod export;
+mod import;
 mod library;
 mod profile;
 mod log;
@@ -46,6 +48,7 @@ fn real_main() -> Result<()> {
     browser::set_choice(cfg.browser.clone());
 
     match cli.cmd.unwrap_or(Cmd::Serve { open: true, no_tray: false, foreground: false }) {
+        Cmd::Mcp => tokio::runtime::Runtime::new()?.block_on(api::stdio()),
         Cmd::Serve { open, no_tray, foreground } => app::run(open, !no_tray, foreground),
         cmd => {
             let rt = tokio::runtime::Builder::new_multi_thread().enable_all().build()?;

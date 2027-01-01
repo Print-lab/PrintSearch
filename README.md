@@ -7,13 +7,14 @@ A small Rust application with a local web interface and a command-line mode: sea
 
 ![PrintSearch screenshot 1](printsearch.png)
 
-> **Not affiliated with Thingiverse, Printables, MakerWorld, Thangs, Cults or MyMiniFactory.** Names and logos belong to their respective owners and are used only to identify each source. See [Limitations & legal notes](#limitations--legal-notes).
+> **Not affiliated with Thingiverse, Printables, MakerWorld, Thangs, Cults, MyMiniFactory or Atomm.** Names and logos belong to their respective owners and are used only to identify each source. See [Limitations & legal notes](#limitations--legal-notes).
 
 <!-- Add a screenshot here: ![PrintSearch](docs/screenshot.png) -->
 
 ## Features
 
 - Search **Thingiverse, Printables, MakerWorld, Thangs, Cults and MyMiniFactory** in parallel; results are interleaved by site and appear as soon as each site answers (a slow site never delays the others).
+- A **laser mode** (switch next to the search bar): the same single search, for **laser cutting and engraving files** on the MakerWorld *Laser & Cut Models* section, **Atomm** and **Cults** (see [Laser mode](#laser-mode)).
 - Filters: **sites, price (free / paid), sort (relevance / likes / downloads), minimum likes, minimum downloads, results per site**. Changing a filter re-runs the search automatically.
 - **Load more results** pagination, with a short-lived cache so repeated searches are fast.
 - **Accounts for several people** (normal users or administrators), each with their own favorites, collections, history, likes and connections, and an optional **access from your local network** (see [First start, accounts and network access](#first-start-accounts-and-network-access)).
@@ -57,29 +58,29 @@ With Docker Engine and the Compose plugin installed, run from the repository roo
 docker compose up -d --build
 ```
 
-Open <http://localhost:8787>. Configuration, account profiles, tokens and logs are persisted in the `printsearch-data` volume. The image includes Chromium for MakerWorld, Thangs and the Thingiverse fallback; the container must be able to launch Chromium to search those sites. The app runs without a tray icon.
+Open <http://localhost:8787>. Configuration, account profiles, tokens and logs are persisted in the `printsearch-data` volume. The image includes Chromium for MakerWorld, Thangs and the Thingiverse fallback; the container must be able to launch Chromium for searches on those sites. The app runs without a tray icon.
 
 Compose publishes port 8787 on all host network interfaces (`8787:8787`). From another device on your LAN, open `http://SERVER_IP:8787`; allow port 8787 through the host firewall if needed. Private/LAN IPs are accepted by default; add custom DNS names through `PRINTSEARCH_ALLOWED_HOSTS` in `.env` if needed.
 
-**First setup from the LAN:** if no administrator exists, open `http://SERVER_IP:8787` from a device on the local network. The welcome guide appears in that browser and offers creation of the first administrator from the LAN. Creation is allowed only when the guide's **Create administrator account** step is used, and it can succeed only once. Afterwards, a signed-in administrator can add or manage accounts from the local network. If accounts exist but no administrator remains, the LAN guide asks you to reset/create an administrator from the host. The connection uses unencrypted HTTP: do the initial setup only on a trusted network, never public Wi-Fi.
+**First setup:** create the first administrator from the Docker host by opening `http://localhost:8787` on that machine. Administration is restricted to local connections. To also allow it from a trusted remote device, add that device's fixed IP to `PRINTSEARCH_LOCAL_PEERS` in `.env`, keeping `172.30.0.1` (the Docker gateway), then recreate the container. This grants full administrator rights: trust only devices you control.
 
-Once signed in, an administrator can also manage accounts (add, change roles, reset passwords and delete) and personal settings from any device on the local network. The connection is unencrypted HTTP: passwords can be observed on the network, so use only a trusted LAN or an HTTPS reverse proxy. Network settings, console, logs, browser and general application administration remain restricted to the Docker host.
+The connection uses unencrypted HTTP: passwords and tokens can be observed on the network. Use only a trusted LAN or a properly configured HTTPS proxy. Do not expose the service directly to the Internet. The built-in console is under **Settings → Advanced settings → Open the console**; it is restricted to local connections and the explicitly trusted addresses above.
 
-The built-in console is under **Settings → Advanced settings → Open the console**. It accepts the same commands as the CLI. To use it from a remote trusted device, add its fixed IP to `PRINTSEARCH_LOCAL_PEERS` in `.env` alongside `172.30.0.1`, then recreate the container. This grants full admin access, including tokens and stopping PrintSearch; trust only devices you control. Do not expose this service directly to the Internet. The connection is plain HTTP unless you configure a TLS-terminating reverse proxy.
+Compose allocates `256 MB` of shared memory for Chromium and limits concurrent tabs to one by default for low-memory NAS devices (`PRINTSEARCH_BROWSER_MAX_TABS=1`; the application default is three). Browser-backed searches can take up to 150 seconds. Compose enables Chromium's `--no-sandbox` by default because some CasaOS/Docker kernels block its namespace sandbox; the app still runs as an unprivileged user. This weakens browser isolation. Set `PRINTSEARCH_CHROMIUM_NO_SANDBOX=0` in `.env` to turn sandboxing back on if supported by your host.
 
-Compose allocates `256 MB` of shared memory for Chromium and limits concurrent tabs to one by default for low-memory NAS devices (`PRINTSEARCH_BROWSER_MAX_TABS=1`; the v0.4.0 default outside Compose is three). Browser-backed searches can take up to 90 seconds on slow hardware. Compose enables Chromium's `--no-sandbox` by default because some CasaOS/Docker kernels block its namespace sandbox; the app still runs as an unprivileged user. This weakens browser isolation. Set `PRINTSEARCH_CHROMIUM_NO_SANDBOX=0` in `.env` to turn sandboxing back on if supported by your host.
+The v0.6.0 features are included: browser-persisted themes and colors, favorites/collections and settings import/export, API key and MCP. Since the app runs in a container, `printsearch mcp` over stdio is not directly available to a client on the host; use the HTTP MCP transport at `http://localhost:8787/mcp` with an API key, or install the native binary for stdio transport.
 
-Example: connect a site from the host CLI (the configuration is retained in the volume):
+Example: connect a site from the container CLI (configuration is retained in the volume):
 
 ```bash
 docker compose exec printsearch printsearch login printables --token <TOKEN>
 ```
 
-Useful v0.4.0 admin commands (run from a Docker exec shell):
+Useful admin commands:
 
 ```bash
 docker compose exec printsearch printsearch admin status
-# If the administrator password is lost, stop the service first, then:
+# If the administrator password is lost, stop the service first:
 docker compose stop printsearch
 docker compose run --rm --no-deps --entrypoint /usr/local/bin/printsearch printsearch admin reset
 docker compose up -d printsearch
@@ -114,10 +115,10 @@ The icon is embedded with `windres` (included in `mingw-w64`); if it is missing,
 
 ### Packages built on GitHub (releases)
 
-The repository has a **GitHub Actions** workflow, `.github/workflows/build.yml`, so that you do not need three computers to publish a version. At every push to `main` and every pull request it runs the tests on Linux, macOS and Windows (the Windows tests do not block the rest yet) and builds the packages; they can be downloaded from the run's page in the **Actions** tab. When you push a tag, it also creates the **GitHub release**:
+The repository has a **GitHub Actions** workflow, `.github/workflows/build.yml`, so that you do not need three computers to publish a version. At every push to `main` and every pull request it runs the tests on Linux, macOS and Windows and builds the packages; they can be downloaded from the run's page in the **Actions** tab. When you push a tag, it also creates the **GitHub release**:
 
 ```bash
-git tag v0.4.0 && git push origin v0.4.0     # the tag must match the version in Cargo.toml
+git tag v0.5.0 && git push origin v0.5.0     # the tag must match the version in Cargo.toml
 ```
 
 | File of the release | For |
@@ -163,6 +164,20 @@ printsearch serve --no-tray # no tray icon: runs in this terminal, Ctrl+C to sto
 
 Type a query, press Enter. Use the filter row under the search bar; the ⚙ button (top right) opens the **Settings** page.
 
+### Laser mode
+
+The **3D printing / Laser** switch above the search bar changes what is searched (your choice is remembered by the browser). In laser mode PrintSearch looks for files to cut or engrave (SVG, DXF…), not 3D models, on:
+
+| Site | What is searched | How |
+|---|---|---|
+| **MakerWorld Laser** | the *Laser & Cut Models* section only (`makerworld.com/en/search/laser-and-cut-models`) | background browser, no account |
+| **Atomm** | projects and customizable templates of [atomm.com](https://www.atomm.com/) (xTool's community) | background browser, no account |
+| **Cults Laser** | Cults designs found with your words plus « laser cut » | official API, the **same free API key** as in 3D printing mode |
+
+Like and online collections are not available in laser mode, but **★ favorites and your local collections work** as usual. The command line has the same mode: `printsearch search "coaster" --laser`.
+
+Things to know: Cults has no documented "laser" filter in its API, so the words *laser cut* are added to your search; this is a keyword filter and a few 3D models can slip in. If Atomm ever returns nothing, see [Troubleshooting](#troubleshooting).
+
 ### Tray icon
 
 **Left-click** opens the interface; **right-click** shows the menu: *Open PrintSearch*, *Quit*. You can also quit from ⚙ Settings → Application, with the `quit` command, or with `printsearch quit` in a terminal.
@@ -195,11 +210,13 @@ Administrators cannot delete or demote the last administrator, nor delete the ac
 - **What the password protects:** other people of the same computer or network. It does not replace your operating system's protection of your own files: whoever can read `config.json` and the `users` folder can read the tokens in them.
 - **How it is kept:** passwords are stored as Argon2id hashes only; a sign-in gives a random session kept in memory (2 hours without activity, 12 hours at most, closed when you sign out, delete the account, reset its password, or restart). After 5 wrong passwords for an account (15 from one address) the sign-in pauses for 30 seconds, then longer (up to 15 minutes): someone who keeps guessing a name can therefore briefly lock that account.
 - **Lost administrator password:** it cannot be recovered. Stop PrintSearch (`printsearch quit`) and run `printsearch admin reset`: it removes the administrator accounts (normal accounts and everybody's data are kept) and turns network access off; then create a new administrator in the settings. `printsearch admin status` lists the accounts.
-- `PRINTSEARCH_BIND` (an address) still overrides the network setting, for people who run PrintSearch on a server. In Docker, the compose file uses `PRINTSEARCH_LOCAL_PEERS` to trust only the exact bridge gateway, so the host can administer the container without making LAN clients administrators.
+- `PRINTSEARCH_BIND` (an address) still overrides the network setting, for people who run PrintSearch on a server.
 
-### Exporting the settings
+### Exporting and importing the settings
 
-*Settings → Export the settings* saves a JSON file with **your** connected sites, your account name and role, and the preferences kept by your browser (language, history on/off, automatic update check); for an administrator it also holds the application settings (search browser, network access, list of accounts with their roles). Two options: **include the connection tokens** (secret: the file lets anyone use your accounts, so it asks for your password, warns you, and on Linux and macOS is readable by you only when written from the terminal) and **include my favorites and collections**. No password or password hash and no search history are ever exported. From a terminal: `printsearch settings export [path] [--secrets] [--library] [--user NAME]`. There is no import yet: to restore, copy the values back by hand.
+*Settings → Export the settings* saves a JSON file with **your** connected sites, your account name and role, and the preferences kept by your browser (language, history on/off, automatic update check); for an administrator it also holds the application settings (search browser, network access, list of accounts with their roles). Two options: **include the connection tokens** (secret: the file lets anyone use your accounts, so it asks for your password, warns you, and on Linux and macOS is readable by you only when written from the terminal) and **include my favorites and collections**. No password or password hash and no search history are ever exported. From a terminal: `printsearch settings export [path] [--secrets] [--library] [--user NAME]`.
+
+*Settings → Import settings* restores such a file, for example on a new computer. PrintSearch first checks the file and shows what it would change, and only imports after you confirm. **Connection tokens** (if the file has them) replace the ones of the same sites; **favorites and collections** (if the file has them) are *added* to yours, never replacing them: what you already have keeps its place, and a collection with the same name is completed instead of duplicated; the **interface settings** (language, history, update check) are applied to this browser. You can untick tokens or library before choosing the file. The file is treated as untrusted: every token is checked like one typed in the settings, every model like one saved from a search, and an entry that cannot be used is skipped and counted. Network access, accounts and the search browser are **never** imported, even by an administrator (opening PrintSearch to the network must stay a deliberate act, and the search browser names a program to run): the import says so and you change them in the settings. From a terminal: `printsearch settings import <file> [--dry-run] [--no-tokens] [--no-library] [--user NAME]`.
 
 ### Favorites and collections
 
@@ -220,6 +237,7 @@ Every result card has a **☆ star** (click to keep the model in your favorites,
 printsearch search "benchy"
 printsearch search "headphone stand" --sites thingiverse,printables -l 5
 printsearch search "vase" --price free --sort likes --min-likes 100 --page 2
+printsearch search "coaster" --laser               # laser mode: MakerWorld Laser & Cut, Atomm, Cults
 
 printsearch login thingiverse                      # OAuth (see below)
 printsearch login printables --token <TOKEN>
@@ -228,6 +246,7 @@ printsearch collect thingiverse <COLLECTION_ID> 763622
 
 printsearch favorites                              # your local favorites (★)
 printsearch settings export --library              # export the settings (add --secrets for the tokens)
+printsearch settings import settings.json --dry-run   # see what an exported file would change
 printsearch admin status                           # the accounts and the network setting
 printsearch favorites --user ann                   # a given account's favorites (needed with several accounts)
 printsearch collections show "Vases"               # models of one of your local collections
@@ -331,7 +350,7 @@ PrintSearch can run on a headless Linux machine (a home server, a Raspberry Pi�
 
    Then open `http://printsearch.lan:8787` (or the IP address) from another computer. `PRINTSEARCH_BIND` is an IP address (default `127.0.0.1`: this computer only; the port is always 8787). `PRINTSEARCH_ALLOWED_HOSTS` lists, comma-separated, the host names and addresses typed in the clients' browsers; a request with any other `Host` or `Origin` is refused.
 
-**What other computers can do.** Guests on the network can only search if guest search is enabled; signed-in users can also use their own library, history, likes and site connections. Administration (accounts, network settings, search browser, console, logs, application settings and OAuth login) stays reserved to the computer running PrintSearch. Use the server itself or an SSH tunnel (`ssh -L 8787:localhost:8787 server`, then open `http://localhost:8787`) for administration. Do **not** put an unauthenticated reverse proxy running on the same machine in front of PrintSearch: its requests look local. Only expose it on a network you trust, and never forward port 8787 directly to the Internet. The Thingiverse OAuth login only works on the server itself; use an App Token otherwise.
+**What other computers can do.** There is no authentication, so when the server listens beyond its own computer, **clients on other computers can only search**. Everything that acts on your accounts or administers the app stays reserved to the computer running PrintSearch: saving tokens, Like and collections, the browser choice, the console, the logs and *Quit*. Do that part on the server itself (`printsearch login …`, `printsearch browser …`) or through an SSH tunnel (`ssh -L 8787:localhost:8787 server`, then open `http://localhost:8787`: through the tunnel you count as local and have everything). Do **not** put a reverse proxy running on the same machine in front of PrintSearch without authentication: its requests would look local. Only expose it on a network you trust, and never forward port 8787 to the Internet. The Thingiverse OAuth login only works on the server itself (its return address is `localhost`): use an App Token there.
 
 A minimal systemd service (`/etc/systemd/system/printsearch.service`):
 
@@ -389,6 +408,7 @@ When a value is unknown (for example likes on MakerWorld), the "min likes / min 
 - **"No Chromium-based browser found"**: install Chrome, Edge, Brave or Chromium, or pick one (or type its path) in ⚙ Settings → *Browser used for searches*. `printsearch browser` lists what was detected.
 - **"The browser did not start within 35 s"**: the browser you selected is probably not Chromium-based (or the path is wrong). Pick another one in Settings.
 - **MakerWorld or Thingiverse returns nothing / "no result read"**: the site probably shows an anti-bot check (e.g. a page titled "Just a moment…"), which an automated browser cannot always pass. For Thingiverse, connect with an App Token to use the API instead. The error banner shows the title of the page that was read, which helps to diagnose.
+- **Atomm returns nothing (laser mode)**: the error shows the page title, the start of its text and the last links of the page. PrintSearch reads `https://www.atomm.com/search-result?q=<words>&type=all`; if Atomm changes that page, open atomm.com, run a search, copy the address of the results page and give it to PrintSearch with the `PRINTSEARCH_ATOMM_SEARCH_URL` environment variable, with `{q}` where the search words go, for example `PRINTSEARCH_ATOMM_SEARCH_URL='https://www.atomm.com/search-result?q={q}&type=all'`.
 - **Thingiverse is slow without a token**: that is the browser fallback; use an App Token.
 - **Printables returns a GraphQL error or nothing**: the unofficial API may have changed; open an issue with the message.
 - **Like fails**: your token may have expired or the route may have changed (see *Feature support*).
@@ -403,7 +423,8 @@ When a value is unknown (for example likes on MakerWorld), the "min likes / min 
 ## Limitations & legal notes
 
 - MakerWorld, Thangs and Printables are accessed through **unofficial** means (a headless browser reading their pages, and an undocumented GraphQL endpoint for Printables). Cults and MyMiniFactory are accessed through their **official APIs**, with your own key. The search address and link shape of Thangs, and the MyMiniFactory API fields, could not be checked against a live session when they were added. These can change or be blocked at any time, and their terms of service may restrict automated access. Use PrintSearch for **personal use, at a reasonable request rate**, and check each site's terms. You are responsible for how you use it.
-- No affiliation with, or endorsement by, Thingiverse (MakerBot/UltiMaker), Printables (Prusa Research) or MakerWorld (Bambu Lab). Trademarks and logos are the property of their owners.
+- Laser mode reads MakerWorld and Atomm with the background browser (unofficial means, like the other browser-read sites) and Cults through its official API. The Cults laser filter is a keyword search (see [Laser mode](#laser-mode)).
+- No affiliation with, or endorsement by, Thingiverse (MakerBot/UltiMaker), Printables (Prusa Research), MakerWorld (Bambu Lab) or Atomm (xTool). Trademarks and logos are the property of their owners.
 - Results, thumbnails and models belong to their authors; always respect each model's license.
 
 ## Project layout
@@ -418,7 +439,7 @@ src/log.rs             log file, rotation, export
 src/server.rs          local web server (axum) + JSON API
 src/search.rs          multi-site search, merging, filters, sorting
 src/browser.rs         headless browser reader (detection, single shared instance, cache)
-src/providers/         one file per site (Thingiverse, Printables, MakerWorld) + web.rs (Thangs, Cults, MyMiniFactory)
+src/providers/         one file per site (Thingiverse, Printables, MakerWorld, Atomm, Cults, MyMiniFactory) + web.rs (Thangs); MakerWorld and Cults also serve the laser mode
 src/config.rs          token storage
 src/library.rs         local favorites and collections (library.json)
 src/admin.rs           accounts, passwords, sessions, login brake
@@ -441,6 +462,14 @@ See [CHANGELOG.md](CHANGELOG.md).
 ## Contributing
 
 [Issues](https://github.com/Print-lab/PrintSearch/issues) and pull requests are welcome, especially for verifying or fixing the experimental endpoints, adding sites, and translations (the `I18N` object in `web/index.html`).
+
+## API key and MCP
+
+Create a key in *Settings → API key and MCP* (on the computer running PrintSearch). It opens the search and your favorites only.
+
+- HTTP: `GET /api/search?q=benchy` with the header `Authorization: Bearer <key>`.
+- MCP over HTTP: `http://localhost:8787/mcp`, same header.
+- MCP over stdio: run `printsearch mcp` with `PRINTSEARCH_API_KEY` set (PrintSearch must be running).
 
 ## License
 

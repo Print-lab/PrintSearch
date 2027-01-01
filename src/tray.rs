@@ -47,13 +47,13 @@ pub fn run(lang: &str) -> Result<()> {
     menu.append_items(&[&open_item, &PredefinedMenuItem::separator(), &quit_item]).map_err(|e| anyhow!("{e}"))?;
     let (id_open, id_quit) = (open_item.id().clone(), quit_item.id().clone());
 
-    MenuEvent::set_event_handler(Some(move |e: MenuEvent| {
+    MenuEvent::set_event_handler(Some(std::sync::Arc::new(move |e: MenuEvent| {
         if e.id == id_open {
             open_ui();
         } else if e.id == id_quit {
             crate::app::request_quit();
         }
-    }));
+    })));
     TrayIconEvent::set_event_handler(Some(|e: TrayIconEvent| {
         if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = e {
             open_ui();

@@ -5,11 +5,36 @@
 Les changements notables du projet sont consignés ici.
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le projet utilise le [versionnage sémantique](https://semver.org/lang/fr/).
 
+## [0.6.0] - 2026-12-30
+
+### Ajouté
+- Les boutons Like et Collection en ligne sont masqués par défaut tant qu'aucun compte Thingiverse ou Printables n'est connecté.
+- **Sécurité :** les pages d'autres sites ne peuvent plus appeler l'API ni lancer une connexion Thingiverse, l'interface ne peut plus être encadrée, et les résultats ne gardent que des liens web.
+- **Clé API et serveur MCP** (*Paramètres → Clé API et MCP*) : une clé par personne ouvre `/api/search` et `POST /mcp` (outils `search_models`, `get_library`) ; `printsearch mcp` sert le MCP sur l'entrée/sortie standard.
+- Bouton pour remonter en haut, option pour masquer les boutons Like et Collection en ligne, et interrupteurs à la place des cases à cocher.
+- Le bouton Partager est une icône.
+- Dépendances mises à jour : argon2 0.6, axum 0.8, directories 6, getrandom 0.4, reqwest 0.13 (TLS désormais par rustls avec aws-lc-rs et le vérificateur de certificats du système), tray-icon 0.29, windows-sys 0.101. La compilation demande Rust 1.90 ou plus récent. Les comptes existants gardent leur mot de passe.
+- **Bouton Partager** sur chaque résultat (partage du système, sinon le lien est copié).
+- **Fond** : suivre le système (par défaut), clair ou sombre, dans *Paramètres → Général*.
+- Sur les écrans larges, tous les sites sont sur la même ligne.
+- **Couleur principale.** *Paramètres → Général* propose six couleurs ou une couleur libre (bleu par défaut), mémorisée par le navigateur. Elle n'est pas comprise dans l'export des paramètres.
+
+### Modifié
+- Les sites se choisissent avec des boutons arrondis : un contour coloré indique un site sélectionné, la case à cocher n'est plus affichée.
+
+### Corrigé
+- Les sites décochés le restent après un passage entre les modes 3D et laser ou un rechargement de la page.
+
+## [0.5.0] - 2026-12-22
+
+### Ajouté
+- **Mode laser.** Un interrupteur *Impression 3D / Laser* à côté de la barre de recherche (mémorisé par le navigateur) recherche des **fichiers de découpe et de gravure laser** au lieu de modèles 3D, dans la section *Laser & Cut Models* de MakerWorld, sur **Atomm** et sur **Cults**. MakerWorld et Atomm sont lus avec le navigateur d'arrière-plan et ne demandent aucun compte ; Cults utilise la même clé d'API que le mode 3D, avec les mots « laser cut » ajoutés à la recherche puisque son API n'a pas de filtre laser documenté (quelques modèles 3D peuvent s'y glisser). Like et collections en ligne ne sont pas disponibles dans ce mode ; les favoris ★ et les collections locales fonctionnent. Ligne de commande : `printsearch search "dessous de verre" --laser`.
+- Site et icône **Atomm**, et une variable d'environnement `PRINTSEARCH_ATOMM_SEARCH_URL` pour définir l'adresse de recherche d'Atomm (`{q}` = les mots recherchés) (par défaut `https://www.atomm.com/search-result?q=<mots>&type=all`), au cas où Atomm changerait sa page de recherche.
+- **Import des paramètres.** *Paramètres → Importer des paramètres* (et `printsearch settings import <fichier> [--dry-run] [--no-tokens] [--no-library] [--user NOM]`) restaure un fichier écrit par l'export : le fichier est vérifié et prévisualisé, puis, après confirmation, ses jetons de connexion remplacent ceux des mêmes sites, ses favoris et collections sont **ajoutés** aux vôtres (rien n'est supprimé ni réordonné ; une collection de même nom est complétée) et ses réglages d'interface sont appliqués. Le fichier est traité comme non fiable : jetons et modèles sont validés, les entrées inutilisables sont ignorées et comptées, et un fichier d'un format plus récent est refusé avec un message clair. L'accès réseau, les comptes et le navigateur de recherche ne sont jamais importés.
+
 ## [0.4.0] - 2026-12-16
 
 ### Ajouté
-- Le guide de premier démarrage s'affiche sur chaque nouveau navigateur du réseau local, y compris avant la création du premier administrateur. Dans le guide, une confirmation explicite permet de créer le premier compte administrateur depuis le LAN une seule fois ; la connexion HTTP n'est pas chiffrée.
-- Les administrateurs connectés peuvent gérer les comptes depuis le LAN. L'administration générale (réseau, console, journaux, navigateur) reste locale à l'hôte.
 - **Guide de premier démarrage.** La première fois que PrintSearch s'ouvre, un court guide (français, anglais ou allemand) vous accueille, crée le premier compte (l'administrateur), montre comment fonctionnent la recherche, les favoris ★, les collections 📁 et les paramètres, puis disparaît. *Revoir le guide* dans les paramètres le rejoue.
 - **Comptes pour plusieurs personnes**, utilisateurs simples ou administrateurs, ajoutés par un administrateur dans *Paramètres → Comptes* (ajouter, changer le rôle, réinitialiser un mot de passe, supprimer avec ou sans les données). Chaque compte a ses **propres** favoris et collections, son historique de recherche (désormais conservé par le serveur, pas par le navigateur), ses likes (un modèle liké le reste) et ses connexions aux sites : liker ou classer un modèle utilise le jeton Thingiverse/… du compte. Les comptes ne voient jamais les données des autres. Le premier compte reprend la bibliothèque, l'historique, les likes et les connexions d'avant les comptes. Les mots de passe ne sont que des empreintes Argon2id ; les sessions sont des jetons aléatoires gardés en mémoire (cookie `HttpOnly`, 2 h d'inactivité / 12 h maximum), fermées à la déconnexion, au changement de mot de passe (les autres sessions), à la réinitialisation du mot de passe et à la suppression du compte ; la connexion fait une pause après 5 mots de passe erronés pour un compte ou 15 depuis une même adresse (30 s, doublée jusqu'à 15 min). Le dernier administrateur ne peut être ni supprimé ni rétrogradé.
 - **Qui peut faire quoi.** Dès qu'un compte existe, tout le monde se connecte, administrateur compris : bibliothèque, historique et likes sont personnels et demandent une connexion ; un invité peut seulement chercher, et seulement sur l'ordinateur sauf si vous l'autorisez depuis le réseau. La page des paramètres est ouverte à tout compte connecté ; les parties d'administration (comptes, accès réseau, navigateur de recherche, console, journaux, réglages de l'application) sont réservées aux administrateurs, sur l'ordinateur qui exécute PrintSearch. Les mots de passe ne sont que des empreintes Argon2id. Mot de passe administrateur perdu : arrêtez PrintSearch et lancez `printsearch admin reset`.
@@ -22,7 +47,6 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - **La mise à jour depuis la 0.3.5 ne fait rien perdre.** Tant que vous ne créez pas de compte, PrintSearch fonctionne exactement comme avant. Le premier compte (créé par le guide au premier démarrage, ou dans les paramètres) reprend la bibliothèque, les favoris, les collections, les likes, les connexions aux sites et l'historique de recherche que vous aviez.
 - L'historique de recherche est désormais gardé par le serveur pour chaque personne, et non plus par le navigateur (l'historique de votre navigateur passe au premier compte).
 - Plus rapide et plus léger : la page est envoyée avec une empreinte (`ETag`), donc un navigateur qui l'a déjà ne reçoit rien ; les icônes sont gardées en cache un jour ; le fichier de la bibliothèque n'est réécrit que si quelque chose a vraiment changé, sans copier ni comparer toute la bibliothèque à chaque clic ; la version release utilise l'optimisation à l'édition de liens et retire les symboles du binaire.
-- Docker conserve ses réglages navigateur adaptés aux NAS : délai CDP configurable et lecture des pages jusqu'à 90 secondes, agent utilisateur Chromium correspondant à la version installée, jusqu'à trois onglets par défaut (un sous Compose) et `--no-sandbox` activable si l'hôte conteneur l'exige.
 
 ## [0.3.5] - 2026-12-11
 
@@ -129,6 +153,8 @@ Première version.
 - Interface en anglais et en français (anglais par défaut) et historique de recherche désactivable.
 - Packaging : métadonnées `.deb`, lanceur et icône ; compilation Windows. Publié sous licence GPL v3.
 
+[0.6.0]: https://github.com/Print-lab/PrintSearch/compare/v0.5.0...v0.6.0
+[0.5.0]: https://github.com/Print-lab/PrintSearch/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Print-lab/PrintSearch/releases/tag/v0.4.0
 [0.3.5]: https://github.com/Print-lab/PrintSearch/releases/tag/v0.3.5
 [0.3.0]: https://github.com/Print-lab/PrintSearch/releases/tag/v0.3.0

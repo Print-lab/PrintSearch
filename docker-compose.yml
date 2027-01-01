@@ -13,7 +13,7 @@ services:
       # Trust only exact IPs. The Docker bridge gateway lets the host administer PrintSearch.
       # To trust a remote admin device, include its fixed IP too; this grants full admin access.
       PRINTSEARCH_LOCAL_PEERS: "${PRINTSEARCH_LOCAL_PEERS:-172.30.0.1}"
-      # Compose runs one Chromium tab at a time for low-memory NAS devices (v0.4.0 uses 3 by default).
+      # Compose runs one Chromium tab at a time for low-memory NAS devices (the application default is 3).
       PRINTSEARCH_BROWSER_MAX_TABS: "${PRINTSEARCH_BROWSER_MAX_TABS:-1}"
       # Accept private/LAN IP addresses by default. Add custom DNS names via a .env file.
       PRINTSEARCH_ALLOWED_HOSTS: "${PRINTSEARCH_ALLOWED_HOSTS:-localhost,127.0.0.1,[::1],@lan,172.30.0.1}"

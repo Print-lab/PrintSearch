@@ -7,13 +7,14 @@ Une petite application Rust avec une interface web locale et un mode ligne de co
 
 ![Capture d'écran de PrintSearch 1](printsearch.png)
 
-> **Non affilié à Thingiverse, Printables, MakerWorld, Thangs, Cults ni MyMiniFactory.** Les noms et logos appartiennent à leurs propriétaires et ne servent qu'à identifier chaque source. Voir [Limites et mentions légales](#limites-et-mentions-légales).
+> **Non affilié à Thingiverse, Printables, MakerWorld, Thangs, Cults, MyMiniFactory ni Atomm.** Les noms et logos appartiennent à leurs propriétaires et ne servent qu'à identifier chaque source. Voir [Limites et mentions légales](#limites-et-mentions-légales).
 
 <!-- Ajoutez une capture d'écran ici : ![PrintSearch](docs/screenshot.png) -->
 
 ## Fonctionnalités
 
 - Recherche en parallèle sur **Thingiverse, Printables, MakerWorld, Thangs, Cults et MyMiniFactory** ; les résultats sont entrelacés par site et s'affichent dès que chaque site répond (un site lent ne retarde jamais les autres).
+- Un **mode laser** (interrupteur à côté de la barre de recherche) : la même recherche unique, pour les **fichiers de découpe et de gravure laser** de la section *Laser & Cut Models* de MakerWorld, d'**Atomm** et de **Cults** (voir [Mode laser](#mode-laser)).
 - Filtres : **sites, prix (gratuit / payant), tri (pertinence / likes / téléchargements), likes minimum, téléchargements minimum, résultats par site**. Changer un filtre relance la recherche automatiquement.
 - **Charger plus de résultats** (pagination) et petit cache pour que les recherches répétées soient rapides.
 - **Comptes pour plusieurs personnes** (utilisateurs simples ou administrateurs), chacun avec ses favoris, collections, historique, likes et connexions, et un **accès depuis votre réseau local** facultatif (voir [Premier démarrage, comptes et accès réseau](#premier-démarrage-comptes-et-accès-réseau)).
@@ -61,25 +62,25 @@ Ouvrez <http://localhost:8787>. La configuration, les profils des comptes, les j
 
 Compose publie le port 8787 sur toutes les interfaces réseau de l'hôte (`8787:8787`). Depuis un autre appareil du réseau local, ouvrez `http://IP_DU_SERVEUR:8787` ; autorisez le port 8787 dans le pare-feu si nécessaire. Les IP privées/du LAN sont acceptées par défaut ; ajoutez les noms DNS personnalisés via `PRINTSEARCH_ALLOWED_HOSTS` dans `.env` si besoin.
 
-**Premier démarrage depuis le LAN :** si aucun administrateur n'existe, ouvrez `http://IP_DU_SERVEUR:8787` depuis un appareil du réseau local. Le guide de bienvenue s'affiche dans ce navigateur et propose la création du tout premier compte administrateur depuis le LAN. Cette étape ne sera disponible que si l'option **Créer le compte administrateur** est activée dans le guide ; elle ne peut réussir qu'une seule fois. Ensuite, un administrateur connecté pourra ajouter ou gérer les comptes depuis le réseau local. Si les comptes existent mais qu'il n'y a plus d'administrateur, le guide LAN indique de demander une réinitialisation depuis l'hôte. La connexion est en HTTP non chiffré : faites cette première création uniquement sur un réseau de confiance, jamais sur un Wi-Fi public.
+**Premier démarrage :** créez le premier administrateur depuis l'hôte Docker en ouvrant `http://localhost:8787` sur cette machine. L'administration est réservée aux connexions locales. Pour l'autoriser aussi depuis un appareil distant de confiance, ajoutez son IP fixe à `PRINTSEARCH_LOCAL_PEERS` dans `.env`, en conservant `172.30.0.1` (passerelle Docker), puis recréez le conteneur. Cela accorde des droits d'administration complets : ne faites confiance qu'à un appareil que vous contrôlez.
 
-Une fois connecté, l'administrateur peut également gérer les comptes (ajout, rôle, réinitialisation du mot de passe et suppression) et les paramètres personnels depuis n'importe quel appareil du réseau local. La connexion est en HTTP non chiffré : les mots de passe peuvent être observés sur le réseau ; utilisez uniquement un LAN de confiance ou un proxy HTTPS. Les réglages réseau, la console, les journaux, le navigateur et l'administration générale restent réservés à l'hôte Docker.
+La connexion est en HTTP non chiffré : les mots de passe et jetons peuvent être observés sur le réseau. Utilisez uniquement un LAN de confiance ou un proxy HTTPS correctement configuré. N'exposez pas directement le service sur Internet. La console intégrée se trouve dans **Paramètres → Paramètres avancés → Ouvrir la console** ; elle est réservée aux connexions locales et aux adresses explicitement approuvées ci-dessus.
 
-La console intégrée se trouve dans **Paramètres → Paramètres avancés → Ouvrir la console**. Elle accepte les mêmes commandes que le CLI. Pour l'utiliser depuis un appareil distant de confiance, ajoutez son IP fixe à `PRINTSEARCH_LOCAL_PEERS` dans `.env`, avec `172.30.0.1`, puis recréez le conteneur. Cela accorde un accès administrateur complet, y compris aux jetons et à l'arrêt de PrintSearch : ne faites confiance qu'aux appareils que vous contrôlez. N'exposez pas directement le service sur Internet. La connexion est en HTTP simple sauf configuration d'un proxy inverse terminant TLS.
+Compose réserve `256 Mo` de mémoire partagée à Chromium et limite par défaut à un le nombre d'onglets simultanés pour les NAS peu puissants (`PRINTSEARCH_BROWSER_MAX_TABS=1` ; valeur par défaut de l'application : trois). Les recherches navigateur peuvent prendre jusqu'à 150 secondes. Compose active `--no-sandbox` par défaut car certains noyaux CasaOS/Docker bloquent le sandbox ; l'application tourne tout de même comme utilisateur non privilégié. Cela réduit l'isolation du navigateur. Définissez `PRINTSEARCH_CHROMIUM_NO_SANDBOX=0` dans `.env` pour réactiver le sandbox si l'hôte le permet.
 
-Compose réserve `256 Mo` de mémoire partagée à Chromium et limite par défaut à un le nombre d'onglets simultanés pour les NAS peu puissants (`PRINTSEARCH_BROWSER_MAX_TABS=1` ; hors Compose, la valeur par défaut de la v0.4.0 est trois). Les recherches navigateur peuvent prendre jusqu'à 90 secondes sur un appareil lent. Compose active `--no-sandbox` par défaut car certains noyaux CasaOS/Docker bloquent le sandbox ; l'application tourne tout de même comme utilisateur non privilégié. Cela réduit l'isolation du navigateur. Définissez `PRINTSEARCH_CHROMIUM_NO_SANDBOX=0` dans `.env` pour réactiver le sandbox si l'hôte le permet.
+Les fonctions ajoutées en v0.6.0 sont incluses : thèmes et couleur mémorisés par navigateur, favoris/collections et import-export de paramètres, clé API et MCP. Comme l'application tourne dans un conteneur, la commande `printsearch mcp` en stdio n'est pas directement disponible pour un client sur l'hôte ; utilisez l'interface HTTP MCP à `http://localhost:8787/mcp` avec une clé API, ou installez le binaire natif pour le transport stdio.
 
-Exemple : connecter un site depuis le CLI de l'hôte (la configuration est conservée dans le volume) :
+Exemple : connecter un site depuis le CLI du conteneur (la configuration est conservée dans le volume) :
 
 ```bash
 docker compose exec printsearch printsearch login printables --token <JETON>
 ```
 
-Commandes d'administration v0.4.0 utiles (à lancer avec Docker exec) :
+Commandes d'administration utiles :
 
 ```bash
 docker compose exec printsearch printsearch admin status
-# Si le mot de passe administrateur est perdu, arrêtez d'abord le service, puis :
+# Si le mot de passe administrateur est perdu, arrêtez d'abord le service :
 docker compose stop printsearch
 docker compose run --rm --no-deps --entrypoint /usr/local/bin/printsearch printsearch admin reset
 docker compose up -d printsearch
@@ -114,10 +115,10 @@ L'icône est intégrée avec `windres` (fourni par `mingw-w64`) ; s'il manque, l
 
 ### Paquets compilés sur GitHub (releases)
 
-Le dépôt contient un workflow **GitHub Actions**, `.github/workflows/build.yml`, pour publier une version sans avoir trois ordinateurs. À chaque push sur `main` et à chaque pull request, il lance les tests sous Linux, macOS et Windows (les tests Windows ne bloquent pas encore le reste) et construit les paquets ; on les télécharge depuis la page de l'exécution, onglet **Actions**. Quand vous poussez une étiquette, il crée aussi la **release GitHub** :
+Le dépôt contient un workflow **GitHub Actions**, `.github/workflows/build.yml`, pour publier une version sans avoir trois ordinateurs. À chaque push sur `main` et à chaque pull request, il lance les tests sous Linux, macOS et Windows et construit les paquets ; on les télécharge depuis la page de l'exécution, onglet **Actions**. Quand vous poussez une étiquette, il crée aussi la **release GitHub** :
 
 ```bash
-git tag v0.4.0 && git push origin v0.4.0     # l'étiquette doit correspondre à la version de Cargo.toml
+git tag v0.5.0 && git push origin v0.5.0     # l'étiquette doit correspondre à la version de Cargo.toml
 ```
 
 | Fichier de la release | Pour |
@@ -163,6 +164,20 @@ printsearch serve --no-tray # sans icône : tourne dans ce terminal, Ctrl+C pour
 
 Tapez une recherche et validez avec Entrée. Les filtres sont sous la barre de recherche ; le bouton ⚙ (en haut à droite) ouvre la page **Paramètres**.
 
+### Mode laser
+
+L'interrupteur **Impression 3D / Laser** au-dessus de la barre de recherche change ce qui est recherché (votre choix est mémorisé par le navigateur). En mode laser, PrintSearch cherche des fichiers à découper ou à graver (SVG, DXF…), et non des modèles 3D, sur :
+
+| Site | Ce qui est recherché | Comment |
+|---|---|---|
+| **MakerWorld Laser** | uniquement la section *Laser & Cut Models* (`makerworld.com/en/search/laser-and-cut-models`) | navigateur d'arrière-plan, sans compte |
+| **Atomm** | les projets et modèles personnalisables d'[atomm.com](https://www.atomm.com/) (la communauté d'xTool) | navigateur d'arrière-plan, sans compte |
+| **Cults Laser** | les créations de Cults trouvées avec vos mots plus « laser cut » | API officielle, la **même clé d'API gratuite** qu'en mode impression 3D |
+
+Like et collections en ligne ne sont pas disponibles en mode laser, mais **les favoris ★ et vos collections locales fonctionnent** comme d'habitude. La ligne de commande a le même mode : `printsearch search "dessous de verre" --laser`.
+
+À savoir : l'API de Cults n'a pas de filtre « laser » documenté, les mots *laser cut* sont donc ajoutés à votre recherche ; c'est un filtre par mots-clés et quelques modèles 3D peuvent s'y glisser. Si Atomm ne renvoie jamais rien, voir [Dépannage](#dépannage).
+
 ### Icône de la barre d'état
 
 **Clic gauche** : ouvre l'interface ; **clic droit** : menu *Ouvrir PrintSearch*, *Quitter*. On peut aussi quitter depuis ⚙ Paramètres → Application, avec la commande `quit`, ou avec `printsearch quit` dans un terminal.
@@ -195,11 +210,13 @@ On ne peut pas supprimer ni rétrograder le dernier administrateur, ni supprimer
 - **Ce que le mot de passe protège :** les autres personnes du même ordinateur ou du même réseau. Il ne remplace pas la protection de vos fichiers par le système : qui peut lire `config.json` et le dossier `users` peut lire les jetons qu'ils contiennent.
 - **Comment c'est conservé :** les mots de passe ne sont enregistrés que sous forme d'empreintes Argon2id ; une connexion donne une session aléatoire gardée en mémoire (2 heures sans activité, 12 heures au plus, fermée à la déconnexion, à la suppression du compte, à la réinitialisation de son mot de passe ou au redémarrage). Après 5 mots de passe erronés pour un compte (15 depuis une même adresse), la connexion fait une pause de 30 secondes, puis plus longue (jusqu'à 15 minutes) : quelqu'un qui devine sans arrêt un nom peut donc bloquer brièvement ce compte.
 - **Mot de passe administrateur perdu :** il ne peut pas être récupéré. Arrêtez PrintSearch (`printsearch quit`) et lancez `printsearch admin reset` : cela supprime les comptes administrateurs (les comptes simples et les données de chacun sont conservés) et désactive l'accès réseau ; créez ensuite un nouvel administrateur dans les paramètres. `printsearch admin status` liste les comptes.
-- `PRINTSEARCH_BIND` (une adresse) l'emporte toujours sur le réglage réseau, pour qui exécute PrintSearch sur un serveur. Sous Docker, le fichier compose utilise `PRINTSEARCH_LOCAL_PEERS` pour ne faire confiance qu'à l'adresse exacte de la passerelle, afin que l'hôte administre le conteneur sans donner les droits d'administrateur aux clients du LAN.
+- `PRINTSEARCH_BIND` (une adresse) l'emporte toujours sur le réglage réseau, pour qui exécute PrintSearch sur un serveur.
 
-### Exporter les paramètres
+### Exporter et importer les paramètres
 
-*Paramètres → Exporter les paramètres* enregistre un fichier JSON avec **vos** sites connectés, le nom et le rôle de votre compte, et les préférences gardées par votre navigateur (langue, historique activé ou non, vérification automatique des mises à jour) ; pour un administrateur, il contient aussi les réglages de l'application (navigateur de recherche, accès réseau, liste des comptes avec leurs rôles). Deux options : **inclure les jetons de connexion** (secret : le fichier permet à quiconque d'utiliser vos comptes ; il demande donc votre mot de passe, vous avertit et, sous Linux et macOS, n'est lisible que par vous quand il est écrit depuis le terminal) et **inclure mes favoris et mes collections**. Aucun mot de passe ni empreinte de mot de passe, ni l'historique de recherche, n'est jamais exporté. Depuis un terminal : `printsearch settings export [chemin] [--secrets] [--library] [--user NOM]`. Il n'y a pas encore d'import : pour restaurer, recopiez les valeurs à la main.
+*Paramètres → Exporter les paramètres* enregistre un fichier JSON avec **vos** sites connectés, le nom et le rôle de votre compte, et les préférences gardées par votre navigateur (langue, historique activé ou non, vérification automatique des mises à jour) ; pour un administrateur, il contient aussi les réglages de l'application (navigateur de recherche, accès réseau, liste des comptes avec leurs rôles). Deux options : **inclure les jetons de connexion** (secret : le fichier permet à quiconque d'utiliser vos comptes ; il demande donc votre mot de passe, vous avertit et, sous Linux et macOS, n'est lisible que par vous quand il est écrit depuis le terminal) et **inclure mes favoris et mes collections**. Aucun mot de passe ni empreinte de mot de passe, ni l'historique de recherche, n'est jamais exporté. Depuis un terminal : `printsearch settings export [chemin] [--secrets] [--library] [--user NOM]`.
+
+*Paramètres → Importer des paramètres* restaure un tel fichier, par exemple sur un nouvel ordinateur. PrintSearch vérifie d'abord le fichier et montre ce qu'il changerait, puis n'importe qu'après votre confirmation. Les **jetons de connexion** (si le fichier en contient) remplacent ceux des mêmes sites ; les **favoris et collections** (si le fichier en contient) sont *ajoutés* aux vôtres, jamais à leur place : ce que vous avez déjà garde sa position, et une collection de même nom est complétée au lieu d'être dupliquée ; les **réglages de l'interface** (langue, historique, vérification des mises à jour) sont appliqués à ce navigateur. Vous pouvez décocher les jetons ou la bibliothèque avant de choisir le fichier. Le fichier est traité comme non fiable : chaque jeton est vérifié comme s'il était saisi dans les paramètres, chaque modèle comme s'il venait d'une recherche, et une entrée inutilisable est ignorée et comptée. L'accès réseau, les comptes et le navigateur de recherche ne sont **jamais** importés, même par un administrateur (ouvrir PrintSearch au réseau doit rester un acte délibéré, et le navigateur de recherche désigne un programme à lancer) : l'import le signale et vous les modifiez dans les paramètres. Depuis un terminal : `printsearch settings import <fichier> [--dry-run] [--no-tokens] [--no-library] [--user NOM]`.
 
 ### Favoris et collections
 
@@ -220,6 +237,7 @@ Chaque carte de résultat a une **étoile ☆** (un clic garde le modèle dans v
 printsearch search "benchy"
 printsearch search "support casque" --sites thingiverse,printables -l 5
 printsearch search "vase" --price free --sort likes --min-likes 100 --page 2
+printsearch search "dessous de verre" --laser      # mode laser : MakerWorld Laser & Cut, Atomm, Cults
 
 printsearch login thingiverse                      # OAuth (voir plus bas)
 printsearch login printables --token <JETON>
@@ -228,6 +246,7 @@ printsearch collect thingiverse <ID_COLLECTION> 763622
 
 printsearch favorites                              # vos favoris locaux (★)
 printsearch settings export --library              # exporter les paramètres (--secrets pour les jetons)
+printsearch settings import reglages.json --dry-run  # voir ce qu'un fichier exporté changerait
 printsearch admin status                           # les comptes et le réglage réseau
 printsearch favorites --user ann                   # les favoris d'un compte (obligatoire avec plusieurs comptes)
 printsearch collections show "Vases"               # modèles d'une de vos collections locales
@@ -331,7 +350,7 @@ PrintSearch peut tourner sur une machine Linux sans écran (serveur domestique, 
 
    Ouvrez ensuite `http://printsearch.lan:8787` (ou l'adresse IP) depuis un autre ordinateur. `PRINTSEARCH_BIND` est une adresse IP (par défaut `127.0.0.1` : cet ordinateur seulement ; le port est toujours 8787). `PRINTSEARCH_ALLOWED_HOSTS` liste, séparés par des virgules, les noms d'hôte et adresses saisis dans les navigateurs des clients ; toute requête avec un autre `Host` ou `Origin` est refusée.
 
-**Ce que les autres ordinateurs peuvent faire.** Les invités du réseau ne peuvent rechercher que si la recherche invitée est activée ; les utilisateurs connectés peuvent aussi accéder à leur bibliothèque, historique, likes et connexions personnelles. L'administration (comptes, accès réseau, navigateur de recherche, console, journaux, réglages de l'application et connexion OAuth) reste réservée à l'ordinateur qui exécute PrintSearch. Utilisez le serveur lui-même ou un tunnel SSH (`ssh -L 8787:localhost:8787 serveur`, puis ouvrez `http://localhost:8787`) pour administrer. Ne placez **pas** devant PrintSearch un proxy inverse non authentifié tournant sur la même machine : ses requêtes sembleraient locales. N'exposez le service que sur un réseau de confiance et ne redirigez jamais directement le port 8787 vers Internet. La connexion OAuth Thingiverse ne fonctionne que sur le serveur ; sinon, utilisez un App Token.
+**Ce que les autres ordinateurs peuvent faire.** Il n'y a pas d'authentification : quand le serveur écoute au-delà de son propre ordinateur, **les clients des autres ordinateurs ne peuvent que rechercher**. Tout ce qui agit sur vos comptes ou administre l'application reste réservé à l'ordinateur qui fait tourner PrintSearch : enregistrer des jetons, Like et collections, le choix du navigateur, la console, les journaux et *Quitter*. Faites cette partie sur le serveur lui-même (`printsearch login …`, `printsearch browser …`) ou par un tunnel SSH (`ssh -L 8787:localhost:8787 serveur`, puis ouvrez `http://localhost:8787` : par le tunnel vous comptez comme local et avez tout). Ne placez **pas** devant PrintSearch un reverse proxy tournant sur la même machine sans authentification : ses requêtes sembleraient locales. N'exposez-le que sur un réseau de confiance, et ne redirigez jamais le port 8787 vers Internet. La connexion OAuth de Thingiverse ne fonctionne que sur le serveur lui-même (son adresse de retour est `localhost`) : utilisez-y un App Token.
 
 Un service systemd minimal (`/etc/systemd/system/printsearch.service`) :
 
@@ -389,6 +408,7 @@ Quand une valeur est inconnue (par exemple les likes sur MakerWorld), les filtre
 - **« Aucun navigateur basé sur Chromium trouvé »** : installez Chrome, Edge, Brave ou Chromium, ou choisissez-en un (ou saisissez son chemin) dans ⚙ Paramètres → *Navigateur utilisé pour les recherches*. `printsearch browser` liste ce qui a été détecté.
 - **« Le navigateur ne démarre pas (délai de 35 s) »** : le navigateur choisi n'est probablement pas basé sur Chromium (ou le chemin est faux). Choisissez-en un autre dans les Paramètres.
 - **MakerWorld ou Thingiverse ne renvoie rien / « aucun résultat lu »** : le site affiche probablement une vérification anti-bot (par exemple une page intitulée « Just a moment… ») que le navigateur automatisé ne passe pas toujours. Pour Thingiverse, connectez-vous avec un App Token pour passer par l'API. Le bandeau d'erreur affiche le titre de la page lue, ce qui aide au diagnostic.
+- **Atomm ne renvoie rien (mode laser)** : l'erreur indique le titre de la page, le début de son texte et les derniers liens de la page. PrintSearch lit `https://www.atomm.com/search-result?q=<mots>&type=all` ; si Atomm change cette page, ouvrez atomm.com, faites une recherche, copiez l'adresse de la page de résultats et donnez-la à PrintSearch avec la variable d'environnement `PRINTSEARCH_ATOMM_SEARCH_URL`, avec `{q}` à l'endroit des mots recherchés, par exemple `PRINTSEARCH_ATOMM_SEARCH_URL='https://www.atomm.com/search-result?q={q}&type=all'`.
 - **Thingiverse est lent sans jeton** : c'est le repli par navigateur ; utilisez un App Token.
 - **Printables renvoie une erreur GraphQL ou rien** : l'API non officielle a peut-être changé ; ouvrez une issue avec le message.
 - **Like échoue** : votre jeton a peut-être expiré ou la route a changé (voir *Fonctionnalités par site*).
@@ -403,7 +423,8 @@ Quand une valeur est inconnue (par exemple les likes sur MakerWorld), les filtre
 ## Limites et mentions légales
 
 - MakerWorld, Thangs et Printables sont consultés par des moyens **non officiels** (un navigateur sans interface qui lit leurs pages, et un point d'accès GraphQL non documenté pour Printables). Cults et MyMiniFactory sont consultés par leurs **API officielles**, avec votre propre clé. L'adresse de recherche et la forme des liens de Thangs, ainsi que les champs de l'API MyMiniFactory, n'ont pas pu être vérifiés avec une vraie session au moment de leur ajout. Ceux-ci peuvent changer ou être bloqués à tout moment, et leurs conditions d'utilisation peuvent restreindre l'accès automatisé. Utilisez PrintSearch pour un **usage personnel, avec un volume de requêtes raisonnable**, et consultez les conditions de chaque site. Vous êtes responsable de votre usage.
-- Aucune affiliation ni approbation de la part de Thingiverse (MakerBot/UltiMaker), Printables (Prusa Research) ou MakerWorld (Bambu Lab). Les marques et logos appartiennent à leurs propriétaires.
+- Le mode laser lit MakerWorld et Atomm avec le navigateur d'arrière-plan (moyens non officiels, comme les autres sites lus par navigateur) et Cults par son API officielle. Le filtre laser de Cults est une recherche par mots-clés (voir [Mode laser](#mode-laser)).
+- Aucune affiliation ni approbation de la part de Thingiverse (MakerBot/UltiMaker), Printables (Prusa Research), MakerWorld (Bambu Lab) ou Atomm (xTool). Les marques et logos appartiennent à leurs propriétaires.
 - Les résultats, miniatures et modèles appartiennent à leurs auteurs ; respectez toujours la licence de chaque modèle.
 
 ## Structure du projet
@@ -418,7 +439,7 @@ src/log.rs             fichier de journal, rotation, export
 src/server.rs          serveur web local (axum) + API JSON
 src/search.rs          recherche multi-sites, fusion, filtres, tri
 src/browser.rs         lecteur de pages sans interface (détection, instance partagée, cache)
-src/providers/         un fichier par site (Thingiverse, Printables, MakerWorld) + web.rs (Thangs, Cults, MyMiniFactory)
+src/providers/         un fichier par site (Thingiverse, Printables, MakerWorld, Atomm, Cults, MyMiniFactory) + web.rs (Thangs) ; MakerWorld et Cults servent aussi le mode laser
 src/config.rs          stockage des jetons
 src/library.rs         favoris et collections locaux (library.json)
 src/admin.rs           comptes, mots de passe, sessions, frein de connexion
@@ -441,6 +462,14 @@ Voir [CHANGELOG.fr.md](CHANGELOG.fr.md).
 ## Contribuer
 
 Les [issues](https://github.com/Print-lab/PrintSearch/issues) et pull requests sont bienvenues, en particulier pour vérifier ou corriger les points d'accès expérimentaux, ajouter des sites et des traductions (l'objet `I18N` dans `web/index.html`).
+
+## Clé API et MCP
+
+Créez une clé dans *Paramètres → Clé API et MCP* (sur l’ordinateur qui exécute PrintSearch). Elle n’ouvre que la recherche et vos favoris.
+
+- HTTP : `GET /api/search?q=benchy` avec l’en-tête `Authorization: Bearer <clé>`.
+- MCP en HTTP : `http://localhost:8787/mcp`, même en-tête.
+- MCP en stdio : lancez `printsearch mcp` avec `PRINTSEARCH_API_KEY` défini (PrintSearch doit être lancé).
 
 ## Licence
 

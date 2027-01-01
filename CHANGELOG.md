@@ -5,11 +5,36 @@
 All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.6.0] - 2026-12-30
+
+### Added
+- The Like and online Collection buttons are hidden by default until a Thingiverse or Printables account is connected.
+- **Security:** pages from other sites can no longer call the API or start a Thingiverse login, the interface cannot be framed, and results only keep web links.
+- **API key and MCP server** (*Settings → API key and MCP*): a per-person key opens `/api/search` and `POST /mcp` (tools `search_models`, `get_library`); `printsearch mcp` serves MCP on standard input/output.
+- Back-to-top button, an option to hide the Like and online Collection buttons, and switches instead of checkboxes.
+- The share button is an icon.
+- Dependencies updated: argon2 0.6, axum 0.8, directories 6, getrandom 0.4, reqwest 0.13 (TLS now through rustls with aws-lc-rs and the system certificate verifier), tray-icon 0.29, windows-sys 0.101. Building needs Rust 1.90 or newer. Existing accounts keep their passwords.
+- **Share button** on every result (system share sheet, or the link is copied).
+- **Theme**: follow the system (default), light or dark, in *Settings → General*.
+- On wide screens all the sites are on one line.
+- **Main colour.** *Settings → General* offers six colours or a custom one (blue by default), remembered by the browser. It is not part of the settings export.
+
+### Changed
+- The sites are selected with pill buttons: a coloured outline marks a selected site, the checkbox is no longer shown.
+
+### Fixed
+- Unticked sites stay unticked after switching between 3D and laser mode or reloading the page.
+
+## [0.5.0] - 2026-12-22
+
+### Added
+- **Laser mode.** A *3D printing / Laser* switch next to the search bar (remembered by the browser) searches **laser cutting and engraving files** instead of 3D models, on the MakerWorld *Laser & Cut Models* section, on **Atomm** and on **Cults**. MakerWorld and Atomm are read with the background browser and need no account; Cults uses the same API key as the 3D mode, with the words "laser cut" added to the search because its API has no documented laser filter (a few 3D models can slip in). Likes and online collections are not available in this mode; ★ favorites and local collections work. Command line: `printsearch search "coaster" --laser`.
+- **Atomm** site and icon, and a `PRINTSEARCH_ATOMM_SEARCH_URL` environment variable to set the Atomm search address (`{q}` = the search words) (the default is `https://www.atomm.com/search-result?q=<words>&type=all`), in case Atomm changes its search page.
+- **Import of the settings.** *Settings → Import settings* (and `printsearch settings import <file> [--dry-run] [--no-tokens] [--no-library] [--user NAME]`) restores a file written by the export: the file is checked and previewed first, then, after confirmation, its connection tokens replace those of the same sites, its favorites and collections are **added** to yours (nothing is deleted or reordered; a collection of the same name is completed) and its interface settings are applied. The file is treated as untrusted: tokens and models are validated, unusable entries are skipped and counted, and a file from a newer format is refused with a clear message. Network access, accounts and the search browser are never imported.
+
 ## [0.4.0] - 2026-12-16
 
 ### Added
-- The first-start guide is shown on each new browser on the local network, including before the first administrator exists. An explicit confirmation in the guide allows the first administrator to be created from the LAN once; the HTTP connection is unencrypted.
-- Signed-in administrators can manage accounts from the LAN. General administration (network, console, logs, browser) remains host-local.
 - **First-start guide.** The first time PrintSearch opens, a short guide (English, French or German) welcomes you, creates the first account (the administrator), shows how searching, ★ favorites, 📁 collections and the settings work, then disappears. *Show the guide again* in the settings replays it.
 - **Accounts for several people**, normal users or administrators, added by an administrator in *Settings → Accounts* (add, change the role, reset a password, delete with or without the data). Each account has its **own** favorites and collections, search history (now kept by the server, not by the browser), likes (a liked model stays liked) and connections to the sites: liking or filing a model uses the account's own Thingiverse/… token. Accounts never see each other's data. The first account takes over the library, history, likes and connections that existed before accounts. Passwords are Argon2id hashes only; sessions are random tokens held in memory (cookie `HttpOnly`, 2 h idle / 12 h maximum), closed on sign-out, password change (the other sessions), password reset and deletion of the account; the sign-in pauses after 5 wrong passwords for an account or 15 from one address (30 s, doubling up to 15 min). The last administrator cannot be deleted or demoted.
 - **Who can do what.** Once an account exists, everybody signs in, the administrator included: library, history and likes are personal and need a sign-in; a guest can only search, and only at the computer unless you allow it from the network. The settings page is open to every signed-in account; the administration parts (accounts, network access, search browser, console, logs, application settings) are for administrators, on the computer running PrintSearch. Passwords are Argon2id hashes only. Lost administrator password: stop PrintSearch and run `printsearch admin reset`.
@@ -22,7 +47,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Upgrading from 0.3.5 loses nothing.** Until you create an account, PrintSearch works exactly as before. The first account (created by the guide at the first start, or in the settings) takes over the library, favorites, collections, likes, connections to the sites and search history you had.
 - The search history is now kept by the server for each person, not by the browser (the history of your browser moves to the first account).
 - Faster and lighter: the page is sent with a fingerprint (`ETag`), so a browser that already has it receives nothing; the icons are cached for a day; the library file is written only when something really changed, without copying and comparing the whole library on every click; the release build uses link-time optimisation and strips the binary.
-- Docker keeps its NAS-oriented browser settings: configurable CDP timeout and 90-second page reads, dynamic Chromium user-agent matching, up to three tabs by default (Compose uses one), and opt-in `--no-sandbox` for container hosts that require it.
 
 ## [0.3.5] - 2026-12-11
 
@@ -129,6 +153,8 @@ Initial release.
 - English and French interface (English by default) and a search history that can be turned off.
 - Packaging: `.deb` metadata, launcher and icon; Windows build. Released under the GPL v3.
 
+[0.6.0]: https://github.com/Print-lab/PrintSearch/compare/v0.5.0...v0.6.0
+[0.5.0]: https://github.com/Print-lab/PrintSearch/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/Print-lab/PrintSearch/releases/tag/v0.4.0
 [0.3.5]: https://github.com/Print-lab/PrintSearch/releases/tag/v0.3.5
 [0.3.0]: https://github.com/Print-lab/PrintSearch/releases/tag/v0.3.0

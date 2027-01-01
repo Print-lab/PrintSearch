@@ -33,6 +33,9 @@ struct Scan {
     title: String,
     #[serde(default)]
     text: String,
+    /// A few link addresses of the page (the last ones): tells what the page links to when no card matched.
+    #[serde(default)]
+    sample: Vec<String>,
 }
 
 /// A compatible browser found on this machine.
@@ -43,19 +46,24 @@ pub struct Found {
     pub path: String,
 }
 
+const UA: &str = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
 const CACHE_TTL: Duration = Duration::from_secs(600);
 const CACHE_MAX: usize = 40;
 const MAX_TABS: usize = 3;
 
-fn configured_tab_limit(value: Option<&str>) -> usize {
+fn max_tabs_from(value: Option<&str>) -> usize {
     value
-        .and_then(|v| v.trim().parse::<usize>().ok())
-        .filter(|v| (1..=MAX_TABS).contains(v))
+        .and_then(|value| value.parse::<usize>().ok())
+        .filter(|&value| (1..=MAX_TABS).contains(&value))
         .unwrap_or(MAX_TABS)
 }
 
-fn chromium_no_sandbox_enabled(value: &str) -> bool {
-    matches!(value.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes")
+fn max_tabs() -> usize {
+    max_tabs_from(std::env::var("PRINTSEARCH_BROWSER_MAX_TABS").ok().as_deref())
+}
+
+fn chromium_no_sandbox_enabled(value: Option<&str>) -> bool {
+    value.is_some_and(|value| matches!(value.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
 }
 
 type CacheMap = HashMap<String, (Instant, Vec<Card>, bool)>;
@@ -189,7 +197,8 @@ const JS: &str = r#"(() => {
   return JSON.stringify({
     cards,
     title: document.title,
-    text: (document.body ? document.body.innerText : '').replace(/\s+/g, ' ').slice(0, 120)
+    text: (document.body ? document.body.innerText : '').replace(/\s+/g, ' ').slice(0, 120),
+    sample: [...document.querySelectorAll('a[href]')].map(a => a.getAttribute('href')).filter(h => h && h.length > 1 && !h.startsWith('#')).slice(-8)
   });
 })()"#;
 
@@ -259,21 +268,15 @@ fn launch() -> Result<Arc<Browser>> {
         .headless(true)
         .window_size(Some((1366, 900)))
         .idle_browser_timeout(Duration::from_secs(3600))
-        .args({
-            let mut args = vec![
-                OsStr::new("--disable-blink-features=AutomationControlled"),
-                OsStr::new("--blink-settings=imagesEnabled=false"),
-                OsStr::new("--mute-audio"),
-                OsStr::new("--disable-extensions"),
-                OsStr::new("--disable-background-networking"),
-                OsStr::new("--no-first-run"),
-            ];
-            // Only opt out of Chromium's sandbox in containers whose host requires it.
-            if chromium_no_sandbox_enabled(&std::env::var("PRINTSEARCH_CHROMIUM_NO_SANDBOX").unwrap_or_default()) {
-                args.push(OsStr::new("--no-sandbox"));
-            }
-            args
-        })
+        .args(vec![
+            OsStr::new("--disable-blink-features=AutomationControlled"),
+            OsStr::new("--blink-settings=imagesEnabled=false"),
+            OsStr::new("--mute-audio"),
+            OsStr::new("--disable-extensions"),
+            OsStr::new("--disable-background-networking"),
+            OsStr::new("--no-first-run"),
+        ])
+        .sandbox(!chromium_no_sandbox_enabled(std::env::var("PRINTSEARCH_CHROMIUM_NO_SANDBOX").ok().as_deref()))
         .ignore_default_args(vec![OsStr::new("--enable-automation")])
         .build()
         .map_err(|e| anyhow!("{e}"))?;
@@ -292,31 +295,6 @@ fn launch() -> Result<Arc<Browser>> {
             "The browser did not start within {} s. Is it really a Chromium-based browser? Pick another one in Settings",
             LAUNCH_TIMEOUT.as_secs()
         ),
-    }
-}
-
-#[cfg(test)]
-mod docker_config_tests {
-    use super::{chromium_no_sandbox_enabled, configured_tab_limit, MAX_TABS};
-
-    #[test]
-    fn browser_tab_limit_is_bounded_and_uses_safe_default() {
-        assert_eq!(configured_tab_limit(None), MAX_TABS);
-        assert_eq!(configured_tab_limit(Some("1")), 1);
-        assert_eq!(configured_tab_limit(Some("2")), 2);
-        for value in ["0", "4", "bad", ""] {
-            assert_eq!(configured_tab_limit(Some(value)), MAX_TABS, "{value:?}");
-        }
-    }
-
-    #[test]
-    fn no_sandbox_requires_explicit_truthy_value() {
-        for value in ["1", " true ", "YES"] {
-            assert!(chromium_no_sandbox_enabled(value), "{value:?}");
-        }
-        for value in ["", "0", "false", "no", "enabled"] {
-            assert!(!chromium_no_sandbox_enabled(value), "{value:?}");
-        }
     }
 }
 
@@ -344,15 +322,14 @@ fn cache_put(url: &str, cards: &[Card], exhausted: bool) {
 pub async fn scrape_cards(url: String, id_re: &'static str, needed: usize) -> Result<Vec<Card>> {
     // At most MAX_TABS simultaneous reads: several sites are read by the same browser, and opening
     // ten tabs at once would slow it down for everybody. The others wait for their turn.
-    static TABS: tokio::sync::OnceCell<tokio::sync::Semaphore> = tokio::sync::OnceCell::const_new();
-    let tab_limit = configured_tab_limit(std::env::var("PRINTSEARCH_BROWSER_MAX_TABS").ok().as_deref());
-    let semaphore = TABS.get_or_init(|| async move { tokio::sync::Semaphore::new(tab_limit) }).await;
+    static TABS: std::sync::OnceLock<tokio::sync::Semaphore> = std::sync::OnceLock::new();
+    let tabs = TABS.get_or_init(|| tokio::sync::Semaphore::new(max_tabs()));
     let job = async {
-        let _permit = semaphore.acquire().await?;
+        let _permit = tabs.acquire().await?;
         tokio::task::spawn_blocking(move || scrape_blocking(&url, id_re, needed)).await?
     };
-    // Global safeguard: a read (waiting included) can never block the search for more than 200 s
-    match tokio::time::timeout(Duration::from_secs(200), job).await {
+    // Global safeguard: a read (waiting included) can never block the search for more than 150 s
+    match tokio::time::timeout(Duration::from_secs(150), job).await {
         Ok(r) => r,
         Err(_) => bail!("page reading timed out"),
     }
@@ -364,19 +341,11 @@ fn scrape_blocking(url: &str, id_re: &str, needed: usize) -> Result<Vec<Card>> {
     }
     let browser = browser()?;
     let tab = browser.new_tab()?;
-    // headless_chrome uses this as the timeout for its CDP transport too; slow NAS devices need
-    // a longer bound to avoid transient failures while Chromium is under load.
-    tab.set_default_timeout(Duration::from_secs(30));
-    // Match the installed Chromium version instead of advertising the stale, hard-coded Chrome 124 UA.
-    let version = browser.get_version()?;
-    let ua = version.user_agent.replace("HeadlessChrome/", "Chrome/");
-    tab.set_user_agent(&ua, Some("en-US,en;q=0.9"), Some("Linux x86_64"))
-        .context("could not configure the background browser")?;
+    tab.set_default_timeout(Duration::from_secs(10)); // no call to the browser stays blocked for long
+    let _ = tab.set_user_agent(UA, None, None);
     let js = JS.replace("__RE__", &serde_json::to_string(id_re)?);
     let result = poll(&tab, url, &js, needed);
-    if let Err(e) = tab.close(true) {
-        log_warn!("could not close browser tab cleanly: {e:#}");
-    }
+    let _ = tab.close(true);
     touch();
     let (cards, exhausted) = result?;
     cache_put(url, &cards, exhausted);
@@ -389,40 +358,18 @@ fn poll(tab: &Arc<Tab>, url: &str, js: &str, needed: usize) -> Result<(Vec<Card>
     let (mut cards, mut stagnant, mut diag) = (Vec::<Card>::new(), 0u32, String::new());
     let mut exhausted = false;
 
-    let mut diagnostic_enriched = false;
-    while start.elapsed() < Duration::from_secs(90) {
+    while start.elapsed() < Duration::from_secs(35) {
         std::thread::sleep(Duration::from_millis(250));
-        let evaluated = match tab.evaluate(js, false) {
-            Ok(value) => value
-                .value
-                .and_then(|v| v.as_str().map(String::from))
-                .and_then(|value| serde_json::from_str::<Scan>(&value).ok()),
-            Err(error) => {
-                diag = format!("browser page evaluation failed: {error}");
-                None
-            }
-        };
-        let Some(scan) = evaluated else {
-            continue;
-        };
+        let scan: Scan = tab
+            .evaluate(js, false)
+            .ok()
+            .and_then(|o| o.value)
+            .and_then(|v| v.as_str().map(String::from))
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_default();
 
         if scan.cards.is_empty() {
-            if diag.is_empty() {
-                diag = format!("title \"{}\", start of the text: \"{}\"", scan.title, scan.text);
-            }
-            if !diagnostic_enriched && start.elapsed() >= Duration::from_secs(20) {
-                if let Ok(title) = tab.get_title() {
-                    if !title.is_empty() {
-                        let current_url = tab.get_url();
-                        let host = current_url
-                            .split_once("://")
-                            .map(|(_, rest)| rest.split(['/', '?', '#']).next().unwrap_or("unknown"))
-                            .unwrap_or("unknown");
-                        diag = format!("title {title:?}, current host {host:?}");
-                    }
-                }
-                diagnostic_enriched = true;
-            }
+            diag = format!("title \"{}\", start of the text: \"{}\", last links: {:?}", scan.title, scan.text, scan.sample);
             continue;
         }
         stagnant = if scan.cards.len() > cards.len() { 0 } else { stagnant + 1 };
@@ -440,4 +387,25 @@ fn poll(tab: &Arc<Tab>, url: &str, js: &str, needed: usize) -> Result<(Vec<Card>
         bail!("no result read after {} s — {}", start.elapsed().as_secs(), diag);
     }
     Ok((cards, exhausted))
+}
+
+#[cfg(test)]
+mod env_tests {
+    use super::*;
+
+    #[test]
+    fn browser_environment_values_are_bounded_and_opt_in() {
+        assert_eq!(max_tabs_from(None), MAX_TABS);
+        assert_eq!(max_tabs_from(Some("1")), 1);
+        assert_eq!(max_tabs_from(Some("3")), MAX_TABS);
+        for invalid in ["0", "4", "-1", "many", ""] {
+            assert_eq!(max_tabs_from(Some(invalid)), MAX_TABS);
+        }
+        assert!(!chromium_no_sandbox_enabled(None));
+        assert!(chromium_no_sandbox_enabled(Some("1")));
+        assert!(chromium_no_sandbox_enabled(Some(" true ")));
+        assert!(chromium_no_sandbox_enabled(Some("YES")));
+        assert!(!chromium_no_sandbox_enabled(Some("0")));
+        assert!(!chromium_no_sandbox_enabled(Some("false")));
+    }
 }

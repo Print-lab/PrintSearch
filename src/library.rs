@@ -14,8 +14,9 @@ use crate::providers::{Model, Site};
 use anyhow::{Context, Result};
 use directories::ProjectDirs;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::{
-    collections::{BTreeMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     fmt, fs,
     path::{Path, PathBuf},
     sync::Mutex,
@@ -53,6 +54,19 @@ pub struct Collection {
     pub items: Vec<String>,
 }
 
+/// What importing a library file changed (or, for a preview, would change).
+#[derive(Serialize, Default, Debug, PartialEq, Eq)]
+pub struct MergeReport {
+    /// Models that were not in the library yet
+    pub models: usize,
+    pub favorites: usize,
+    pub collections_created: usize,
+    /// Models added to a collection (new or already existing one)
+    pub collection_items: usize,
+    /// Entries that could not be used (unknown site, invalid address, a limit reached…)
+    pub skipped: usize,
+}
+
 #[derive(Serialize, Deserialize, Default, Clone, Debug)]
 pub struct Library {
     /// Every saved model, by key
@@ -75,24 +89,16 @@ pub fn key_of(site: Site, id: &str) -> String {
 }
 
 fn now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs())
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
 fn truncate(s: &str, max: usize) -> String {
-    s.trim()
-        .chars()
-        .filter(|c| !c.is_control())
-        .take(max)
-        .collect()
+    s.trim().chars().filter(|c| !c.is_control()).take(max).collect()
 }
 
 fn is_web_url(s: &str) -> bool {
     let l = s.to_ascii_lowercase();
-    (l.starts_with("https://") || l.starts_with("http://"))
-        && s.len() <= 2000
-        && !s.chars().any(|c| c.is_control() || c.is_whitespace())
+    (l.starts_with("https://") || l.starts_with("http://")) && s.len() <= 2000 && !s.chars().any(|c| c.is_control() || c.is_whitespace())
 }
 
 /// The model sent by the interface is untrusted input that will later be put in links and images: keep only what is
@@ -122,9 +128,7 @@ fn clean_name(name: &str) -> Result<String> {
         return invalid("the collection name is empty");
     }
     if n.chars().count() > MAX_NAME_CHARS {
-        return invalid(format!(
-            "the collection name is too long (at most {MAX_NAME_CHARS} characters)"
-        ));
+        return invalid(format!("the collection name is too long (at most {MAX_NAME_CHARS} characters)"));
     }
     if n.chars().any(char::is_control) {
         return invalid("the collection name contains invalid characters");
@@ -140,33 +144,18 @@ impl Library {
     /// Makes the file coherent after a hand edit: no duplicate, no reference to a model that is not stored,
     /// no stored model that nothing refers to, and an identifier counter that cannot reuse an existing one.
     fn sanitize(&mut self) {
-        let fingerprint = |l: &Library| {
-            (
-                l.models.len(),
-                l.favorites.len(),
-                l.collections.len(),
-                l.collections.iter().map(|c| c.items.len()).sum::<usize>(),
-            )
-        };
+        let fingerprint = |l: &Library| (l.models.len(), l.favorites.len(), l.collections.len(), l.collections.iter().map(|c| c.items.len()).sum::<usize>());
         let before = fingerprint(self);
         let known: HashSet<String> = self.models.keys().cloned().collect();
         let mut seen = HashSet::new();
-        self.favorites
-            .retain(|k| known.contains(k) && seen.insert(k.clone()));
+        self.favorites.retain(|k| known.contains(k) && seen.insert(k.clone()));
         let mut ids = HashSet::new();
-        self.collections
-            .retain(|c| !c.id.is_empty() && ids.insert(c.id.clone()));
+        self.collections.retain(|c| !c.id.is_empty() && ids.insert(c.id.clone()));
         for c in &mut self.collections {
             let mut seen = HashSet::new();
-            c.items
-                .retain(|k| known.contains(k) && seen.insert(k.clone()));
+            c.items.retain(|k| known.contains(k) && seen.insert(k.clone()));
         }
-        let highest = self
-            .collections
-            .iter()
-            .filter_map(|c| c.id.strip_prefix('c')?.parse::<u64>().ok())
-            .max()
-            .unwrap_or(0);
+        let highest = self.collections.iter().filter_map(|c| c.id.strip_prefix('c')?.parse::<u64>().ok()).max().unwrap_or(0);
         self.next_id = self.next_id.max(highest);
         self.gc();
         if fingerprint(self) != before {
@@ -176,17 +165,8 @@ impl Library {
 
     /// Forgets the models that are neither favourites nor in a collection.
     fn gc(&mut self) {
-        let used: HashSet<&String> = self
-            .favorites
-            .iter()
-            .chain(self.collections.iter().flat_map(|c| c.items.iter()))
-            .collect();
-        let stale: Vec<String> = self
-            .models
-            .keys()
-            .filter(|k| !used.contains(k))
-            .cloned()
-            .collect();
+        let used: HashSet<&String> = self.favorites.iter().chain(self.collections.iter().flat_map(|c| c.items.iter())).collect();
+        let stale: Vec<String> = self.models.keys().filter(|k| !used.contains(k)).cloned().collect();
         self.dirty |= !stale.is_empty();
         for k in stale {
             self.models.remove(&k);
@@ -198,9 +178,7 @@ impl Library {
         let m = clean(m)?;
         let key = key_of(m.site, &m.id);
         if !self.models.contains_key(&key) && self.models.len() >= MAX_MODELS {
-            return invalid(format!(
-                "the library is full ({MAX_MODELS} models): remove some first"
-            ));
+            return invalid(format!("the library is full ({MAX_MODELS} models): remove some first"));
         }
         if self.models.get(&key) != Some(&m) {
             self.models.insert(key.clone(), m);
@@ -224,6 +202,75 @@ impl Library {
         Ok(())
     }
 
+    /// Adds what an exported library holds (`Export` of the settings, or `collections export`) to this one. Nothing is
+    /// removed or replaced except the snapshot of a model that is in both: what is already here keeps its place
+    /// (favourites and collection items of the file go after it), a collection with the same name (any case) is
+    /// completed rather than duplicated. The file is untrusted: every model goes through the same checks as one sent
+    /// by the interface, and an unusable entry is counted and skipped without stopping the rest.
+    pub fn merge_json(&mut self, file: &Value) -> Result<MergeReport> {
+        let Some(file) = file.as_object() else {
+            return invalid("the library in this file is not valid");
+        };
+        let mut r = MergeReport::default();
+        let had: HashSet<String> = self.models.keys().cloned().collect();
+        let mut keys: HashMap<&str, String> = HashMap::new(); // key written in the file -> key used here
+        for (k, v) in file.get("models").and_then(Value::as_object).into_iter().flatten() {
+            match serde_json::from_value::<Model>(v.clone()).map_err(anyhow::Error::from).and_then(|m| self.store(m)) {
+                Ok(real) => {
+                    keys.insert(k, real);
+                }
+                Err(_) => r.skipped += 1,
+            }
+        }
+        let resolve = |k: &Value| k.as_str().and_then(|k| keys.get(k)).cloned();
+        for k in file.get("favorites").and_then(Value::as_array).into_iter().flatten() {
+            match resolve(k) {
+                Some(key) if !self.is_favorite(&key) => {
+                    self.favorites.push(key);
+                    self.dirty = true;
+                    r.favorites += 1;
+                }
+                Some(_) => {}
+                None => r.skipped += 1,
+            }
+        }
+        for c in file.get("collections").and_then(Value::as_array).into_iter().flatten() {
+            let Some(name) = c.get("name").and_then(Value::as_str).and_then(|n| clean_name(n).ok()) else {
+                r.skipped += 1;
+                continue;
+            };
+            let id = match self.collections.iter().find(|c| c.name.to_lowercase() == name.to_lowercase()) {
+                Some(existing) => existing.id.clone(),
+                None => match self.create_collection(&name) {
+                    Ok(id) => {
+                        r.collections_created += 1;
+                        id
+                    }
+                    Err(_) => {
+                        r.skipped += 1; // too many collections
+                        continue;
+                    }
+                },
+            };
+            for k in c.get("items").and_then(Value::as_array).into_iter().flatten() {
+                match resolve(k) {
+                    Some(key) => {
+                        let items = &mut self.collection_mut(&id)?.items;
+                        if !items.contains(&key) {
+                            items.push(key);
+                            self.dirty = true;
+                            r.collection_items += 1;
+                        }
+                    }
+                    None => r.skipped += 1,
+                }
+            }
+        }
+        self.gc(); // a model that nothing of the file refers to is not kept
+        r.models = self.models.keys().filter(|k| !had.contains(*k)).count();
+        Ok(r)
+    }
+
     /// Un-stars a model known by its key.
     pub fn remove_favorite(&mut self, key: &str) {
         let before = self.favorites.len();
@@ -237,32 +284,19 @@ impl Library {
         if self.collections.len() >= MAX_COLLECTIONS {
             return invalid(format!("too many collections (at most {MAX_COLLECTIONS})"));
         }
-        if self
-            .collections
-            .iter()
-            .any(|c| c.name.to_lowercase() == name.to_lowercase())
-        {
+        if self.collections.iter().any(|c| c.name.to_lowercase() == name.to_lowercase()) {
             return invalid("a collection with this name already exists");
         }
         self.next_id += 1;
         let id = format!("c{}", self.next_id);
-        self.collections.push(Collection {
-            id: id.clone(),
-            name,
-            created: now(),
-            items: vec![],
-        });
+        self.collections.push(Collection { id: id.clone(), name, created: now(), items: vec![] });
         self.dirty = true;
         Ok(id)
     }
 
     pub fn rename_collection(&mut self, id: &str, name: &str) -> Result<()> {
         let name = clean_name(name)?;
-        if self
-            .collections
-            .iter()
-            .any(|c| c.id != id && c.name.to_lowercase() == name.to_lowercase())
-        {
+        if self.collections.iter().any(|c| c.id != id && c.name.to_lowercase() == name.to_lowercase()) {
             return invalid("a collection with this name already exists");
         }
         let c = self.collection_mut(id)?;
@@ -319,11 +353,7 @@ impl Library {
         self.collections
             .iter()
             .find(|c| c.id == q)
-            .or_else(|| {
-                self.collections
-                    .iter()
-                    .find(|c| c.name.to_lowercase() == q.to_lowercase())
-            })
+            .or_else(|| self.collections.iter().find(|c| c.name.to_lowercase() == q.to_lowercase()))
             .ok_or_else(|| Invalid(format!("no collection named {q:?}")).into())
     }
 }
@@ -333,8 +363,7 @@ impl Library {
 // ---------------------------------------------------------------------------------------------
 
 pub fn path() -> Result<PathBuf> {
-    let dirs =
-        ProjectDirs::from("dev", "printsearch", "printsearch").context("data folder not found")?;
+    let dirs = ProjectDirs::from("dev", "printsearch", "printsearch").context("data folder not found")?;
     let dir = dirs.data_local_dir();
     fs::create_dir_all(dir)?;
     Ok(dir.join("library.json"))
@@ -357,10 +386,7 @@ pub fn load_from(p: &Path) -> Result<Library> {
         Err(e) => {
             let bad = p.with_extension("json.bad");
             let _ = fs::rename(p, &bad);
-            crate::log::log_warn!(
-                "library.json unreadable ({e}); moved to {} and starting with an empty library",
-                bad.display()
-            );
+            crate::log::log_warn!("library.json unreadable ({e}); moved to {} and starting with an empty library", bad.display());
             Ok(Library::default())
         }
     }
@@ -369,8 +395,7 @@ pub fn load_from(p: &Path) -> Result<Library> {
 /// Atomic write (temporary file, then rename): never a half-written library.
 pub fn save_to(p: &Path, lib: &Library) -> Result<()> {
     let tmp = p.with_extension("json.tmp");
-    fs::write(&tmp, serde_json::to_string_pretty(lib)?)
-        .with_context(|| format!("cannot write {}", tmp.display()))?;
+    fs::write(&tmp, serde_json::to_string_pretty(lib)?).with_context(|| format!("cannot write {}", tmp.display()))?;
     fs::rename(&tmp, p).with_context(|| format!("cannot replace {}", p.display()))?;
     Ok(())
 }
@@ -419,8 +444,7 @@ mod tests {
     }
 
     fn temp_file(tag: &str) -> PathBuf {
-        let dir =
-            std::env::temp_dir().join(format!("printsearch-test-{}-{tag}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("printsearch-test-{}-{tag}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir.join("library.json")
@@ -444,36 +468,25 @@ mod tests {
     fn only_real_changes_mark_the_library_as_changed() {
         let mut l = Library::default();
         l.set_favorite(model(Site::Printables, "1"), false).unwrap();
-        assert!(
-            !l.dirty,
-            "un-starring a model that is not starred changes nothing"
-        );
+        assert!(!l.dirty, "un-starring a model that is not starred changes nothing");
         l.set_favorite(model(Site::Printables, "1"), true).unwrap();
         assert!(l.dirty);
         l.dirty = false;
         l.set_favorite(model(Site::Printables, "1"), true).unwrap();
-        assert!(
-            !l.dirty,
-            "starring twice with the same data changes nothing"
-        );
+        assert!(!l.dirty, "starring twice with the same data changes nothing");
         let mut newer = model(Site::Printables, "1");
         newer.likes = Some(99);
         l.set_favorite(newer, true).unwrap();
         assert!(l.dirty, "a fresher snapshot is worth saving");
         let c = l.create_collection("Vases").unwrap();
         l.dirty = false;
-        l.add_to_collection(&c, model(Site::Printables, "1"))
-            .unwrap();
+        l.add_to_collection(&c, model(Site::Printables, "1")).unwrap();
         assert!(l.dirty);
         l.dirty = false;
-        l.add_to_collection(&c, model(Site::Printables, "1"))
-            .unwrap();
+        l.add_to_collection(&c, model(Site::Printables, "1")).unwrap();
         l.remove_from_collection(&c, "printables:nope").unwrap();
         l.rename_collection(&c, "Vases").unwrap();
-        assert!(
-            !l.dirty,
-            "adding twice, removing what is not there, renaming to the same name: nothing to write"
-        );
+        assert!(!l.dirty, "adding twice, removing what is not there, renaming to the same name: nothing to write");
         l.remove_from_collection(&c, "printables:1").unwrap();
         assert!(l.dirty);
     }
@@ -486,15 +499,11 @@ mod tests {
         l.add_to_collection(&a, model(Site::Cults3d, "x")).unwrap();
         l.add_to_collection(&a, model(Site::Cults3d, "x")).unwrap(); // twice: once
         l.add_to_collection(&b, model(Site::Cults3d, "x")).unwrap();
-        l.add_to_collection(&a, model(Site::Makerworld, "y"))
-            .unwrap();
+        l.add_to_collection(&a, model(Site::Makerworld, "y")).unwrap();
         assert_eq!(l.collections[0].name, "Vases");
         assert_eq!(l.collections[0].items, ["makerworld:y", "cults3d:x"]);
         l.remove_from_collection(&a, "cults3d:x").unwrap();
-        assert!(
-            l.models.contains_key("cults3d:x"),
-            "still in another collection"
-        );
+        assert!(l.models.contains_key("cults3d:x"), "still in another collection");
         l.remove_from_collection(&b, "cults3d:x").unwrap();
         assert!(!l.models.contains_key("cults3d:x"));
         // a favourite keeps its model alive even when it leaves every collection
@@ -507,14 +516,9 @@ mod tests {
     fn names_are_checked() {
         let mut l = Library::default();
         let a = l.create_collection("Vases").unwrap();
-        assert!(
-            l.create_collection("vases").is_err(),
-            "case-insensitive duplicate"
-        );
+        assert!(l.create_collection("vases").is_err(), "case-insensitive duplicate");
         assert!(l.create_collection("   ").is_err());
-        assert!(l
-            .create_collection(&"x".repeat(MAX_NAME_CHARS + 1))
-            .is_err());
+        assert!(l.create_collection(&"x".repeat(MAX_NAME_CHARS + 1)).is_err());
         assert!(l.create_collection("bad\nname").is_err());
         let b = l.create_collection("Tools").unwrap();
         assert!(l.rename_collection(&b, "VASES").is_err());
@@ -524,9 +528,7 @@ mod tests {
         assert_eq!(l.find_collection(&a).unwrap().name, "vases");
         assert!(l.find_collection("nope").is_err());
         assert!(l.delete_collection("zzz").is_err());
-        assert!(l
-            .add_to_collection("zzz", model(Site::Thangs, "1"))
-            .is_err());
+        assert!(l.add_to_collection("zzz", model(Site::Thangs, "1")).is_err());
         assert!(l.models.is_empty(), "a refused request stores nothing");
     }
 
@@ -535,10 +537,7 @@ mod tests {
         let mut l = Library::default();
         let mut m = model(Site::Thangs, "1");
         m.url = "javascript:alert(1)".into();
-        assert!(
-            l.set_favorite(m, true).is_err(),
-            "only web links may be stored"
-        );
+        assert!(l.set_favorite(m, true).is_err(), "only web links may be stored");
         let mut m = model(Site::Thangs, "3");
         m.url = "https://x.test/a b".into();
         l.set_favorite(m, true).unwrap();
@@ -560,10 +559,7 @@ mod tests {
     fn size_limit_is_enforced() {
         let mut l = Library::default();
         for i in 0..MAX_MODELS {
-            l.models.insert(
-                format!("printables:{i}"),
-                model(Site::Printables, &i.to_string()),
-            );
+            l.models.insert(format!("printables:{i}"), model(Site::Printables, &i.to_string()));
             l.favorites.push(format!("printables:{i}"));
         }
         assert!(l.set_favorite(model(Site::Thangs, "new"), true).is_err());
@@ -573,10 +569,7 @@ mod tests {
     #[test]
     fn file_round_trip_and_atomic_write() {
         let p = temp_file("roundtrip");
-        assert!(
-            load_from(&p).unwrap().favorites.is_empty(),
-            "no file = empty library"
-        );
+        assert!(load_from(&p).unwrap().favorites.is_empty(), "no file = empty library");
         let mut l = Library::default();
         l.set_favorite(model(Site::Printables, "1"), true).unwrap();
         let c = l.create_collection("Vases").unwrap();
@@ -600,10 +593,7 @@ mod tests {
         let l = load_from(&p).unwrap();
         assert!(l.models.is_empty());
         assert!(!p.exists());
-        assert_eq!(
-            fs::read_to_string(p.with_extension("json.bad")).unwrap(),
-            "{ not json"
-        );
+        assert_eq!(fs::read_to_string(p.with_extension("json.bad")).unwrap(), "{ not json");
     }
 
     #[test]
@@ -625,10 +615,72 @@ mod tests {
         assert_eq!(l.collections.len(), 1);
         assert_eq!(l.collections[0].items, ["printables:1"]);
         assert!(!l.models.contains_key("printables:orphan"));
-        assert_eq!(
-            l.create_collection("B").unwrap(),
-            "c8",
-            "the counter starts after the highest existing id"
-        );
+        assert_eq!(l.create_collection("B").unwrap(), "c8", "the counter starts after the highest existing id");
+    }
+
+    fn exported() -> Value {
+        let mut l = Library::default();
+        l.set_favorite(model(Site::Atomm, "7"), true).unwrap();
+        l.set_favorite(model(Site::Printables, "1"), true).unwrap();
+        let c = l.create_collection("Coasters").unwrap();
+        l.add_to_collection(&c, model(Site::Atomm, "7")).unwrap();
+        l.add_to_collection(&c, model(Site::Makerworld, "9")).unwrap();
+        serde_json::to_value(&l).unwrap() // exactly what an export writes
+    }
+
+    #[test]
+    fn import_into_an_empty_library_restores_everything() {
+        let mut l = Library::default();
+        let r = l.merge_json(&exported()).unwrap();
+        assert_eq!(r, MergeReport { models: 3, favorites: 2, collections_created: 1, collection_items: 2, skipped: 0 });
+        assert_eq!(l.favorites, ["printables:1", "atomm:7"]);
+        assert_eq!(l.collections[0].items, ["makerworld:9", "atomm:7"]);
+    }
+
+    #[test]
+    fn import_adds_to_what_is_there_and_twice_changes_nothing() {
+        let mut l = Library::default();
+        l.set_favorite(model(Site::Thingiverse, "5"), true).unwrap();
+        let c = l.create_collection("coasters").unwrap(); // same name, other case: completed, not duplicated
+        l.add_to_collection(&c, model(Site::Thingiverse, "5")).unwrap();
+        l.merge_json(&exported()).unwrap();
+        assert_eq!(l.collections.len(), 1);
+        assert_eq!(l.favorites[0], "thingiverse:5", "what was here keeps its place");
+        assert_eq!(l.collections[0].items[0], "thingiverse:5");
+        assert_eq!(l.collections[0].items.len(), 3);
+        l.dirty = false;
+        let again = l.merge_json(&exported()).unwrap();
+        assert_eq!(again, MergeReport::default());
+        assert!(!l.dirty, "nothing to write the second time");
+    }
+
+    #[test]
+    fn import_skips_what_it_cannot_use_and_keeps_the_rest() {
+        let file = serde_json::json!({
+            "models": {
+                "atomm:1": { "site": "atomm", "id": "1", "title": "Good", "author": "", "url": "https://www.atomm.com/project/1-x" },
+                "nosite:2": { "site": "nosuchsite", "id": "2", "title": "x", "author": "", "url": "https://example.com/2" },
+                "atomm:3": { "site": "atomm", "id": "3", "title": "Bad link", "author": "", "url": "javascript:alert(1)" }
+            },
+            "favorites": ["atomm:1", "nosite:2", "atomm:3", "missing:4", 42],
+            "collections": [{ "id": "c1", "name": "  ", "items": ["atomm:1"] }, { "id": "c2", "name": "Ok", "items": ["atomm:1", "atomm:3"] }]
+        });
+        let mut l = Library::default();
+        let r = l.merge_json(&file).unwrap();
+        assert_eq!((r.models, r.favorites, r.collections_created, r.collection_items), (1, 1, 1, 1));
+        assert!(r.skipped >= 6, "{r:?}");
+        assert!(l.models.keys().eq(["atomm:1"]));
+        assert!(Library::default().merge_json(&serde_json::json!([1, 2])).is_err());
+    }
+
+    #[test]
+    fn import_respects_the_limit_on_collections() {
+        let mut l = Library::default();
+        for i in 0..MAX_COLLECTIONS {
+            l.create_collection(&format!("c{i}")).unwrap();
+        }
+        let r = l.merge_json(&exported()).unwrap();
+        assert_eq!((r.collections_created, l.collections.len()), (0, MAX_COLLECTIONS));
+        assert!(r.skipped > 0);
     }
 }

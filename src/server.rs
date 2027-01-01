@@ -4,6 +4,7 @@ use crate::admin;
 use crate::commands::{self, Ctx};
 use crate::config::{Account, Config, Role};
 use crate::export;
+use crate::import;
 use crate::log::{self, log_info, log_warn};
 use crate::net;
 use crate::library;
@@ -23,7 +24,7 @@ use serde_json::{json, Value};
 use std::{net::{IpAddr, SocketAddr}, sync::Arc};
 use tokio::sync::Mutex;
 
-type Shared = Arc<Mutex<Config>>;
+pub(crate) type Shared = Arc<Mutex<Config>>;
 type ApiResult = Result<Json<Value>, (StatusCode, String)>;
 
 fn err(e: impl std::fmt::Display) -> (StatusCode, String) {
@@ -35,12 +36,11 @@ fn site_of(k: &str) -> Result<Site, (StatusCode, String)> {
 
 /// Who is asking and from where, decided for every request by `authorize` and read by the handlers.
 #[derive(Clone)]
-struct Who {
-    identity: Identity,
+pub(crate) struct Who {
+    pub(crate) identity: Identity,
     /// The request comes from the computer running PrintSearch
     local: bool,
     ip: IpAddr,
-    bootstrap_admin: bool,
 }
 
 fn cookie_token(h: &HeaderMap) -> Option<String> {
@@ -50,12 +50,39 @@ fn cookie_token(h: &HeaderMap) -> Option<String> {
 /// Protection against third-party web pages (CSRF, "DNS rebinding"): only requests addressed to one of our host names
 /// and, when they carry an origin, coming from one of our host names are accepted. Then the request is tied to an
 /// account (the session cookie) and checked against the access level of its route (see access.rs).
+/// A web page elsewhere can make the browser send a GET without `Origin` (image, link, frame): it could start
+/// searches or a Thingiverse login. Browsers say where a request comes from; programs send nothing.
+fn foreign_request(path: &str, fetch_site: Option<&str>) -> bool {
+    (path.starts_with("/api/") || path.starts_with("/auth/")) && !matches!(fetch_site, None | Some("same-origin" | "none"))
+}
+
+/// No page may frame the interface (clickjacking), and no address leaks to the sites it links to.
+async fn secure_headers(req: axum::extract::Request, next: axum::middleware::Next) -> Response {
+    let mut res = next.run(req).await;
+    for (name, value) in [("x-frame-options", "DENY"), ("content-security-policy", "frame-ancestors 'none'"),
+        ("x-content-type-options", "nosniff"), ("referrer-policy", "no-referrer")] {
+        res.headers_mut().insert(name, header::HeaderValue::from_static(value));
+    }
+    res
+}
+
+#[cfg(test)]
+mod request_tests {
+    #[test]
+    fn other_sites_cannot_reach_the_api() {
+        use super::foreign_request as f;
+        assert!(f("/api/search", Some("cross-site")) && f("/auth/thingiverse", Some("same-site")));
+        assert!(!f("/api/search", Some("same-origin")) && !f("/api/search", None));
+        assert!(!f("/callback", Some("cross-site")) && !f("/", Some("cross-site")));
+    }
+}
+
 async fn authorize(State(cfg): State<Shared>, ConnectInfo(peer): ConnectInfo<SocketAddr>, mut req: Request, next: Next) -> Response {
-    let (accounts, admins, guest_search, hosts, account) = {
+    let (accounts, guest_search, hosts, account) = {
         let c = cfg.lock().await;
         let token = cookie_token(req.headers());
         let account = admin::session_user(token.as_deref()).and_then(|u| c.account(&u).map(|a| (a.username.clone(), a.role)));
-        (!c.accounts.is_empty(), c.admin_count(), c.network.guest_search, net::allowed_hosts(&c.network.extra_hosts), account)
+        (!c.accounts.is_empty(), c.network.guest_search, net::allowed_hosts(&c.network.extra_hosts), account)
     };
     let open_network = !net::is_loopback_only();
     let host_ok = req.headers().get(header::HOST).and_then(|h| h.to_str().ok()).is_some_and(|h| net::host_ok(h, &hosts, net::PORT, open_network));
@@ -66,9 +93,21 @@ async fn authorize(State(cfg): State<Shared>, ConnectInfo(peer): ConnectInfo<Soc
     if !(host_ok && origin_ok) {
         return (StatusCode::FORBIDDEN, "forbidden").into_response();
     }
+    if foreign_request(req.uri().path(), req.headers().get("sec-fetch-site").and_then(|v| v.to_str().ok())) {
+        return (StatusCode::FORBIDDEN, "request from another site refused").into_response();
+    }
     let local = net::is_local_peer(peer.ip(), net::specific_bind_ip(), &net::trusted_local_peers());
-    // Account creation is enabled only on private/local client addresses and only before the first admin.
-    let lan_peer = net::is_lan_host(&peer.ip().to_string());
+    // Programs: an API key instead of a session, for the search and MCP only. `/mcp` accepts nothing else.
+    let path = req.uri().path();
+    let bearer = req.headers().get(header::AUTHORIZATION).and_then(|h| h.to_str().ok()).and_then(|h| h.strip_prefix("Bearer "));
+    if path == "/mcp" || (path == "/api/search" && bearer.is_some()) {
+        let identity = match bearer { Some(k) => crate::api::identify(&*cfg.lock().await, k), None => None };
+        let Some(identity) = identity else {
+            return (StatusCode::UNAUTHORIZED, "a valid PrintSearch API key is required").into_response();
+        };
+        req.extensions_mut().insert(Who { identity, local, ip: peer.ip() });
+        return next.run(req).await;
+    }
     let identity = match account {
         Some((username, role)) => Identity::Account { username, role },
         None if !accounts && local => Identity::Owner,
@@ -77,24 +116,17 @@ async fn authorize(State(cfg): State<Shared>, ConnectInfo(peer): ConnectInfo<Soc
     // Without any account, a network opened with PRINTSEARCH_BIND keeps its former behaviour: other computers may search.
     let guest_search = guest_search || (!accounts && net::bind_from_env() && open_network);
     let access = access::classify(req.method(), req.uri().path());
-    let decision = if access == access::Access::BootstrapAdmin {
-        access::decide_with_network(access, &identity, local, accounts, guest_search, lan_peer, admins > 0)
-    } else {
-        access::decide(access, &identity, local, accounts, guest_search)
-    };
-    let bootstrap_admin = access == access::Access::BootstrapAdmin && !local && !admins == 0 && lan_peer;
-    if let Err(d) = decision {
+    if let Err(d) = access::decide(access, &identity, local, accounts, guest_search) {
         return match d {
             Denied::LoginRequired => (StatusCode::UNAUTHORIZED, "login required").into_response(),
             Denied::AdminRequired => (StatusCode::FORBIDDEN, "administrator rights required").into_response(),
-            Denied::LanOnly => (StatusCode::FORBIDDEN, "first administrator can only be created from this computer or the local network").into_response(),
             Denied::LocalOnly => {
                 log_warn!("refused {} {} from {}: only available from the computer running PrintSearch", req.method(), req.uri().path(), peer.ip());
                 (StatusCode::FORBIDDEN, "this action is only available from the computer running PrintSearch").into_response()
             }
         };
     }
-    req.extensions_mut().insert(Who { identity, local, ip: peer.ip(), bootstrap_admin });
+    req.extensions_mut().insert(Who { identity, local, ip: peer.ip() });
     next.run(req).await
 }
 
@@ -114,8 +146,10 @@ pub async fn run(listener: std::net::TcpListener, open_browser: bool, mut rebind
     let state: Shared = Arc::new(Mutex::new(cfg));
     let app = Router::new()
         .route("/", get(index))
-        .route("/icons/:name", get(icon))
+        .route("/icons/{name}", get(icon))
         .route("/api/search", get(search))
+        .route("/api/apikey", get(crate::api::key_get).post(crate::api::key_post))
+        .route("/mcp", post(crate::api::mcp))
         .route("/api/status", get(status))
         .route("/api/login", post(login))
         .route("/api/logout", post(logout))
@@ -139,6 +173,7 @@ pub async fn run(listener: std::net::TcpListener, open_browser: bool, mut rebind
         .route("/api/accounts/password", post(accounts_password))
         .route("/api/network", get(network_get).post(network_set))
         .route("/api/settings/export", post(settings_export))
+        .route("/api/settings/import", post(settings_import).layer(DefaultBodyLimit::max(import::MAX_FILE_BYTES))) // a library file is larger than any other request
         .route("/api/command", post(command))
         .route("/api/logs", get(logs_text))
         .route("/api/logs/export", get(logs_export))
@@ -148,6 +183,7 @@ pub async fn run(listener: std::net::TcpListener, open_browser: bool, mut rebind
         .route("/callback", get(callback))
         .layer(DefaultBodyLimit::max(64 * 1024)) // no request from the interface needs more
         .layer(middleware::from_fn_with_state(state.clone(), authorize))
+        .layer(axum::middleware::from_fn(secure_headers))
         .with_state(state);
     listener.set_nonblocking(true)?;
     let listener = tokio::net::TcpListener::from_std(listener)?;
@@ -171,7 +207,7 @@ pub async fn run(listener: std::net::TcpListener, open_browser: bool, mut rebind
 }
 
 /// Where this person's files are (the computer's data folder for its owner, a folder of their own for an account).
-fn store_of(who: &Who) -> Result<Store, (StatusCode, String)> {
+pub(crate) fn store_of(who: &Who) -> Result<Store, (StatusCode, String)> {
     match &who.identity {
         Identity::Owner => Store::host().map_err(err),
         Identity::Account { username, .. } => Store::user(username).map_err(err),
@@ -180,7 +216,7 @@ fn store_of(who: &Who) -> Result<Store, (StatusCode, String)> {
 }
 
 /// The configuration as this person sees it: their own connections to the sites (the owner's are the computer's).
-async fn view_of(cfg: &Shared, who: &Who) -> Result<Config, (StatusCode, String)> {
+pub(crate) async fn view_of(cfg: &Shared, who: &Who) -> Result<Config, (StatusCode, String)> {
     let global = cfg.lock().await.clone();
     match &who.identity {
         Identity::Owner => Ok(global),
@@ -238,6 +274,9 @@ struct LoginBody {
 
 async fn login(State(cfg): State<Shared>, Extension(who): Extension<Who>, Json(b): Json<LoginBody>) -> ApiResult {
     let site = site_of(&b.site)?;
+    if !site.supports_account() {
+        return Err((StatusCode::BAD_REQUEST, format!("{} is searched without an account", site.key())));
+    }
     let token = b.token.filter(|t| !t.trim().is_empty()).ok_or((StatusCode::BAD_REQUEST, "empty token".into()))?;
     if site == Site::Cults3d && crate::providers::cults::split_credentials(&token).is_none() {
         return Err((StatusCode::BAD_REQUEST, "for Cults, enter your username and your API key".into()));
@@ -490,7 +529,6 @@ async fn admin_session(State(cfg): State<Shared>, Extension(who): Extension<Who>
         "role": role,
         "owner": who.identity == Identity::Owner,
         "local": who.local,
-        "lan": net::is_lan_host(&who.ip.to_string()),
         "guest_ok": guest_ok,
     }))
 }
@@ -499,21 +537,15 @@ async fn admin_session(State(cfg): State<Shared>, Extension(who): Extension<Who>
 struct Credentials {
     username: String,
     password: String,
-    #[serde(default)]
-    bootstrap_confirmed: bool,
 }
 
 /// Creates the administrator account (only when there is none) and signs in.
 /// Creates an administrator account (only when there is none) and signs in. The first account of the computer takes over
 /// what its owner had before accounts existed: library, likes, history, connections to the sites.
-async fn admin_create(State(cfg): State<Shared>, Extension(who): Extension<Who>, Json(b): Json<Credentials>) -> Result<Response, (StatusCode, String)> {
+async fn admin_create(State(cfg): State<Shared>, Json(b): Json<Credentials>) -> Result<Response, (StatusCode, String)> {
     let busy = || (StatusCode::CONFLICT, "an administrator account already exists".to_string());
     if cfg.lock().await.admin_count() > 0 {
         return Err(busy());
-    }
-    // Require an explicit setup-guide intent for the one-time bootstrap over plain HTTP.
-    if !who.local && (!who.bootstrap_admin || !b.bootstrap_confirmed) {
-        return Err((StatusCode::FORBIDDEN, "confirm first administrator setup in the welcome guide".into()));
     }
     let username = b.username.trim().to_string();
     let account = off_thread(move || admin::new_account(&username, &b.password, Role::Admin)).await?.map_err(|m| (StatusCode::BAD_REQUEST, m))?;
@@ -648,6 +680,47 @@ async fn settings_export(State(cfg): State<Shared>, Extension(who): Extension<Wh
     };
     log_info!("settings exported (tokens: {}, library: {})", b.secrets, b.library);
     Ok(Json(export::build(&global, &own_tokens, person.as_deref(), who.identity.is_admin(), b.secrets, lib.as_ref())))
+}
+
+#[derive(Deserialize)]
+struct ImportBody {
+    /// The settings file, as written by the export
+    file: Value,
+    /// Only check the file and say what would be imported
+    #[serde(default)]
+    dry_run: bool,
+    #[serde(default = "yes")]
+    tokens: bool,
+    #[serde(default = "yes")]
+    library: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+/// Restores what an export holds, for the person asking and nobody else: their connections, then their library (added to,
+/// never replaced). With `dry_run` nothing is written. The application-wide settings are never imported (see import.rs).
+async fn settings_import(State(cfg): State<Shared>, Extension(who): Extension<Who>, Json(b): Json<ImportBody>) -> ApiResult {
+    let plan = import::parse(&b.file, b.tokens, b.library).map_err(|m| (StatusCode::BAD_REQUEST, m))?;
+    let path = store_of(&who)?.library_path();
+    let report = match plan.library.clone() {
+        Some(file) => {
+            let dry = b.dry_run;
+            Some(
+                blocking(move || if dry { library::load_at(&path)?.merge_json(&file) } else { library::update_at(&path, |l| l.merge_json(&file)) })
+                    .await?,
+            )
+        }
+        None => None,
+    };
+    if !b.dry_run {
+        for (site, token) in &plan.tokens {
+            save_token(&cfg, &who, *site, Some(token.clone())).await?;
+        }
+        log_info!("settings imported (connections: {}, library: {})", plan.tokens.len(), report.is_some());
+    }
+    Ok(Json(import::summary(&plan, report.as_ref(), !b.dry_run)))
 }
 
 // ---- Accounts (administrators, from this computer)
@@ -904,6 +977,7 @@ async fn icon(Path(name): Path<String>) -> Result<([(header::HeaderName, &'stati
         "thangs.svg" => include_str!("../web/icons/thangs.svg"),
         "cults3d.svg" => include_str!("../web/icons/cults3d.svg"),
         "myminifactory.svg" => include_str!("../web/icons/myminifactory.svg"),
+        "atomm.svg" => include_str!("../web/icons/atomm.svg"),
         _ => return Err(StatusCode::NOT_FOUND),
     };
     Ok(([(header::CONTENT_TYPE, "image/svg+xml"), (header::CACHE_CONTROL, "public, max-age=86400")], svg))
